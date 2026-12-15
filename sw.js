@@ -1,6 +1,6 @@
 // アプリ本体（画面のプログラムとアイコン）だけを端末に保存し、オフラインで起動できるようにする。
 // 名前と写真はここでは扱わない。index.html を直したら VERSION の数字を増やす。
-const VERSION = 'stopwatch3-v2';
+const VERSION = 'stopwatch3-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

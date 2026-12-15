@@ -116,6 +116,23 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 #recs li.top{background:#ffe88a;margin:0 -10px;padding:0 10px}
 #recs .del{min-height:44px;min-width:64px}
 #recs .all{margin-top:16px}
+#tools{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.btn.danger{background:#a82a08}
+.btn:disabled{background:#d3dbe1;color:#5d6b76}
+#all{margin:auto;width:min(720px,94vw);height:min(90dvh,900px);border-radius:14px}
+#all[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#all .head{padding-top:12px}
+#allList{overflow-y:auto;padding:0 20px;-webkit-overflow-scrolling:touch}
+#allList>p{padding:24px 0}
+#allList label{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:14px;align-items:center;min-height:58px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+#allList label:has(:checked){background:#fde3da}
+#allList input{width:28px;height:28px;accent-color:#a82a08}
+#allList .nm{font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#allList b{font-size:21px;font-variant-numeric:tabular-nums}
+#allBar{display:flex;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--line)}
+#ask{margin:auto;width:min(480px,92vw);border-radius:14px;padding:24px}
+#ask p{font-size:18px;line-height:1.7;white-space:pre-line;margin-bottom:20px}
+#ask div{display:flex;justify-content:flex-end;gap:12px}
 #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));pointer-events:none;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:14px 20px;font-size:17px;max-width:90vw}
 </style>
 </head>
@@ -134,6 +151,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
   <div class="head"><h2 id="st">名前と写真の登録</h2><button class="btn" data-close>完了</button></div>
   <div class="scroll">
     <div class="status" id="status"></div>
+    <div id="tools"><button class="btn" id="openAll">記録を選んで消す</button><button class="btn danger" id="wipe">記録をすべて消す</button></div>
     <ul id="people"></ul>
   </div>
 </dialog>
@@ -152,12 +170,22 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
   <div class="head"><h2 id="ct"></h2><button class="btn" data-close>閉じる</button></div>
   <div class="scroll" id="recList"></div>
 </dialog>
+<dialog id="all" aria-labelledby="at">
+  <div class="head"><h2 id="at"></h2><button class="btn" data-close>閉じる</button></div>
+  <div id="allList"></div>
+  <div id="allBar"><button class="btn" id="selAll"></button><button class="btn danger" id="delSel"></button></div>
+</dialog>
+
+<dialog id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div><button class="btn" id="askNo" autofocus>やめる</button><button class="btn danger" id="askYes">消す</button></div>
+</dialog>
 <input type="file" id="file" accept="image/*" hidden>
 <div id="toast" role="status" hidden></div>
 
 <script>
 'use strict';
-const APP = 2, COUNT = 17, LANES = 3;
+const APP = 3, COUNT = 17, LANES = 3;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -386,7 +414,7 @@ function drawStatus() {
     ...(home ? [] : [line('ホーム画面のアイコンから開いていません。iPadでは、ホーム画面に追加し、そのアイコンから開いて登録してください。', true)]));
 }
 $('openSettings').onclick = () => {
-  drawPeople(); drawStatus(); $('settings').showModal();
+  drawPeople(); drawStatus(); drawTools(); $('settings').showModal();
   navigator.storage?.persist?.().catch(() => {}); // 端末に自動削除されにくくする
 };
 $('settings').addEventListener('close', () => { renderWho(); render(); });
@@ -402,7 +430,7 @@ function openRecs(no) { drawRecs(no); if (!$('recs').open) $('recs').showModal()
 function drawRecs(no) {
   const list = listOf(no), best = bestOf(no), ul = el('ul');
   $('ct').textContent = label(people[no - 1]) + ' の記録（' + list.length + '回）';
-  const remove = async ks => { for (const k of ks) if (await save(k, null)) recs.delete(k); drawRecs(no); render(); if ($('rank').open) rankIdle(); };
+  const remove = async ks => { if (!await removeRecs(ks)) return; drawRecs(no); if ($('rank').open) { if (!recs.size) still(board.cur); rankIdle(); } };
   for (const [k, r] of list) {
     const li = el('li', r.cs === best ? 'top' : ''), d = new Date(r.at);
     li.append(el('span', '', `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}${r.cs === best ? '　ベスト' : ''}`), el('b', '', fmt(r.cs)), confirmBtn('del', '消す', () => remove([k])));
@@ -411,6 +439,56 @@ function drawRecs(no) {
   $('recList').replaceChildren(list.length ? ul : el('p', '', 'まだ記録がありません。'));
   if (list.length > 1) $('recList').append(confirmBtn('del all', 'この人の記録をすべて消す', () => remove(list.map(x => x[0]))));
 }
+
+// 記録をまとめて消す（全部消えるか、1件も消えないかのどちらか）。名前と写真には触れない
+async function removeRecs(ks) {
+  const gone = new Set(ks), empty = [...recs.keys()].every(k => gone.has(k));
+  try {
+    await store('readwrite', s => { ks.forEach(k => s.delete(k)); return empty ? s.delete('board') : s.count(); });
+  } catch (e) { console.error(e); toast('記録を消せませんでした。もう一度お試しください。'); return false; }
+  ks.forEach(k => recs.delete(k));
+  if (empty) board = {prev: {}, cur: {}}; // 記録がなくなったら、発表済みの順位も最初に戻す
+  render(); drawTools(); return true;
+}
+function ask(text, yes) {
+  $('askText').textContent = text; $('askYes').textContent = yes;
+  return new Promise(ok => {
+    const d = $('ask'); let v = false;
+    $('askYes').onclick = () => { v = true; d.close(); }; $('askNo').onclick = () => d.close();
+    d.addEventListener('close', () => ok(v), {once: true}); d.showModal();
+  });
+}
+const KEEP = '\n名前と写真は残ります。消した記録は元に戻せません。';
+function drawTools() { $('openAll').disabled = $('wipe').disabled = !recs.size; }
+$('wipe').onclick = async () => {
+  const ks = [...recs.keys()];
+  if (await ask(`全員の記録 ${ks.length}件をすべて消しますか？${KEEP}`, 'すべて消す') && await removeRecs(ks)) toast(`${ks.length}件の記録を消しました。`);
+};
+const boxes = () => [...$('allList').querySelectorAll('input')];
+const picked = () => boxes().filter(b => b.checked).map(b => b.value);
+function drawSel() {
+  const n = picked().length, all = boxes().length;
+  $('selAll').textContent = n && n === all ? '選択をすべて外す' : 'すべて選ぶ'; $('selAll').disabled = !all;
+  $('delSel').textContent = n ? `選んだ${n}件を消す` : '消す記録を選んでください'; $('delSel').disabled = !n;
+}
+function drawAll() {
+  const list = [...recs].sort((a, b) => b[1].at - a[1].at || a[1].no - b[1].no);
+  $('at').textContent = `全員の記録（${list.length}件）`;
+  $('allList').replaceChildren(...list.map(([k, r]) => {
+    const row = el('label'), c = el('input'), d = new Date(r.at); c.type = 'checkbox'; c.value = k;
+    row.append(c, el('span', 'nm', label(people[r.no - 1])), el('span', '', `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`), el('b', '', fmt(r.cs)));
+    return row;
+  }));
+  if (!list.length) $('allList').append(el('p', '', '記録はありません。'));
+  drawSel();
+}
+$('allList').onchange = drawSel;
+$('selAll').onclick = () => { const on = picked().length < boxes().length; boxes().forEach(b => { b.checked = on; }); drawSel(); };
+$('delSel').onclick = async () => {
+  const ks = picked();
+  if (await ask(`選んだ ${ks.length}件の記録を消しますか？${KEEP}`, '消す') && await removeRecs(ks)) { drawAll(); toast(`${ks.length}件の記録を消しました。`); }
+};
+$('openAll').onclick = () => { drawAll(); $('all').showModal(); $('allList').scrollTop = 0; };
 
 /* ---------- 順位画面 ---------- */
 const bests = () => Object.fromEntries(people.map(p => [p.no, bestOf(p.no)]).filter(x => x[1] != null));
