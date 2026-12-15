@@ -103,8 +103,9 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 .row.hot{background:#ffe88a}
 .row.up{box-shadow:0 0 0 4px #ffc91f,0 14px 34px rgba(0,0,0,.55)}
 #rankBar{padding:10px 16px calc(14px + env(safe-area-inset-bottom));text-align:center}
-#reveal{min-height:72px;width:min(560px,100%);border-radius:10px;background:#ffc91f;color:var(--ink);font-size:26px;font-weight:800}
-#reveal:disabled{background:#33465a;color:#a9b8c4}
+#rankBar{display:grid;grid-template-columns:repeat(2,minmax(0,440px));justify-content:center;gap:16px}
+#rankBar button{min-height:72px;border-radius:10px;background:#ffc91f;color:var(--ink);font-size:clamp(19px,2.3vw,26px);font-weight:800}
+#rankBar button:disabled{background:#33465a;color:#a9b8c4}
 
 #recs{margin:auto;width:min(560px,94vw);max-height:90dvh;border-radius:14px}
 #recs[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -163,7 +164,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 <dialog id="rank" aria-labelledby="rt">
   <div class="head"><h2 id="rt">ベストタイム順位</h2><button class="btn" data-close>もどる</button></div>
   <div id="board"></div>
-  <div id="rankBar"><button id="reveal"></button></div>
+  <div id="rankBar"><button id="reveal"></button><button id="swap">順位を入れ替える</button></div>
 </dialog>
 
 <dialog id="recs" aria-labelledby="ct">
@@ -185,7 +186,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 
 <script>
 'use strict';
-const APP = 3, COUNT = 17, LANES = 3;
+const APP = 4, COUNT = 17, LANES = 3;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -430,7 +431,7 @@ function openRecs(no) { drawRecs(no); if (!$('recs').open) $('recs').showModal()
 function drawRecs(no) {
   const list = listOf(no), best = bestOf(no), ul = el('ul');
   $('ct').textContent = label(people[no - 1]) + ' の記録（' + list.length + '回）';
-  const remove = async ks => { if (!await removeRecs(ks)) return; drawRecs(no); if ($('rank').open) { if (!recs.size) still(board.cur); rankIdle(); } };
+  const remove = async ks => { if (!await removeRecs(ks)) return; drawRecs(no); if ($('rank').open) { if (!recs.size) { stage = 2; still(board.cur); } rankIdle(); } };
   for (const [k, r] of list) {
     const li = el('li', r.cs === best ? 'top' : ''), d = new Date(r.at);
     li.append(el('span', '', `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}${r.cs === best ? '　ベスト' : ''}`), el('b', '', fmt(r.cs)), confirmBtn('del', '消す', () => remove([k])));
@@ -494,6 +495,7 @@ $('openAll').onclick = () => { drawAll(); $('all').showModal(); $('allList').scr
 const bests = () => Object.fromEntries(people.map(p => [p.no, bestOf(p.no)]).filter(x => x[1] != null));
 const same = (a, b) => people.every(p => a[p.no] === b[p.no]);
 let rows = new Map(), shown = [], playId = 0;
+let stage = 2; // 0: 更新前  1: タイムだけ更新済み（並びは前のまま）  2: 入れ替え済み
 function standing(snap) { // 同じタイムは同じ順位。記録のない人は下に番号順
   const a = people.filter(p => p.name.trim() || p.url || bestOf(p.no) != null)
     .map(p => ({no: p.no, cs: snap[p.no] ?? null})).sort((x, y) => (x.cs ?? Infinity) === (y.cs ?? Infinity) ? x.no - y.no : (x.cs ?? Infinity) - (y.cs ?? Infinity));
@@ -526,23 +528,36 @@ function still(snap) { // 動きなしで並べる
   if (!order.length) $('board').append(el('p', '', '設定で名前を登録すると、ここに並びます。'));
   place(order); return order;
 }
+const pending = () => !same(bests(), board.cur);
 function rankIdle() {
-  const now = bests(), any = Object.keys(now).length > 0;
-  $('reveal').disabled = !any && same(now, board.cur);
-  $('reveal').textContent = !same(now, board.cur) ? '順位を発表' : any ? 'もう一度見る' : 'まだ記録がありません';
+  const fresh = pending(), any = recs.size > 0;
+  if (stage === 2 && fresh) stage = 0;
+  const again = stage === 2 && any;
+  $('reveal').textContent = again ? 'もう一度見る' : stage === 2 ? 'まだ記録がありません' : 'タイムを更新';
+  $('reveal').disabled = !(again || stage === 0 || fresh);
+  $('swap').disabled = stage !== 1;
 }
+// 並びは前回のまま、新しいベストだけを黄色で見せる
+function showTimes() {
+  still(board.prev);
+  for (const [no, r] of rows) { const cs = board.cur[no] ?? null; if (r.cs !== cs) { setTime(r, cs); r.root.classList.add('hot'); } }
+  stage = 1; rankIdle();
+}
+// ボタン1: タイムを更新（入れ替え後は「もう一度見る」= 更新前の並びに戻す）
+$('reveal').onclick = () => {
+  playId++;
+  if (pending()) {
+    board = {prev: board.moved === false ? board.prev : board.cur, cur: bests(), moved: false}; save('board', board);
+  } else if (stage === 2) { still(board.prev); stage = 0; return rankIdle(); }
+  showTimes();
+};
+// ボタン2: 順位を入れ替える
 async function play() {
   const id = ++playId, wait = ms => new Promise(r => setTimeout(r, ms)), gone = () => id !== playId;
-  const now = bests();
-  if (!same(now, board.cur)) { board = {prev: board.cur, cur: now}; save('board', board); }
-  $('reveal').disabled = true; $('reveal').textContent = '発表中';
-  const from = still(board.prev), to = standing(board.cur), before = new Map(from.map((o, i) => [o.no, {...o, i}]));
-  await wait(700); if (gone()) return;
-  // 1) 新しいベストに書きかわる
-  let changed = false;
-  for (const o of to) { const r = rows.get(o.no); if (r.cs !== o.cs) { changed = true; setTime(r, o.cs); r.root.classList.add('hot'); } }
-  if (changed) { await wait(1100); if (gone()) return; }
-  // 2) 枠が動いて入れ替わる。下の順位から動き出し、1位が最後に決まる
+  if (board.moved === false) { board.moved = true; save('board', board); }
+  stage = 2; $('reveal').disabled = $('swap').disabled = true;
+  const to = standing(board.cur), before = new Map(standing(board.prev).map((o, i) => [o.no, {...o, i}]));
+  // 枠が動いて入れ替わる。下の順位から動き出し、1位が最後に決まる
   const old = new Map([...rows].map(([k, r]) => [k, r.pos])); place(to);
   const n = to.length, D = 1500, step = Math.min(160, 2000 / n);
   const moves = to.map((o, i) => {
@@ -555,7 +570,7 @@ async function play() {
     return an.finished.catch(() => {}).then(() => { r.root.classList.remove('up'); r.root.style.zIndex = ''; });
   });
   await Promise.all([...moves, wait(D)]); if (gone()) return;
-  // 3) 前回からの順位の動きを表示
+  // 前回からの順位の動きを表示
   for (const o of to) {
     const r = rows.get(o.no), was = before.get(o.no).rank, d = was - o.rank; r.root.classList.remove('hot');
     if (!o.rank) continue;
@@ -564,8 +579,12 @@ async function play() {
   }
   rankIdle();
 }
-$('reveal').onclick = play;
-$('openRank').onclick = () => { $('rank').showModal(); still(board.cur); rankIdle(); };
+$('swap').onclick = play;
+$('openRank').onclick = () => {
+  $('rank').showModal();
+  if (board.moved === false) return showTimes(); // 入れ替え前に閉じていたら、その続きから
+  stage = 2; still(board.cur); rankIdle();
+};
 $('rank').addEventListener('close', () => { playId++; });
 addEventListener('resize', () => { if ($('rank').open) place(shown); });
 
