@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部との通信をブラウザ側で禁止する設定。名前・写真はこの端末の外へ送れません -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3連タイマー">
+<meta name="theme-color" content="#d5dde4">
+<title>3連ストップウォッチ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{
+  --case:#d5dde4; --panel:#f5f7f9; --ink:#17242f; --sub:#4b5d6b; --line:#b3c0ca;
+  --lcd:#c6d1bb; --seg:#18221b; --ghost:rgba(24,34,27,.06);
+  --go:#0b6b4b; --stop:#c4320a; --focus:#0b57d0;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--case);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer;border:0}
+button:disabled{cursor:default}
+:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+
+#main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px;min-height:0}
+.lane{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:10px;min-height:0;min-width:0;
+  grid-template-rows:minmax(0,1fr) auto auto}
+.who{background:none;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;min-width:0;border-radius:8px}
+.name{font-size:clamp(20px,3vw,36px);font-weight:700;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo{min-height:0;border-radius:8px;overflow:hidden;background:#e3e9ee;display:grid;place-items:center;position:relative;color:var(--sub)}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.photo span{font-size:15px;padding:8px}
+.lcd{background:var(--lcd);border-radius:8px;padding:clamp(10px,1.6vw,20px) clamp(8px,1.2vw,16px);box-shadow:inset 0 0 0 2px #9dab92}
+.lcd svg{display:block;width:100%;height:auto}
+.lcd path{fill:var(--ghost)} .lcd .on{fill:var(--seg)}
+.stop{height:clamp(72px,12vh,110px);border-radius:10px;font-size:clamp(22px,2.8vw,32px);font-weight:700;background:var(--stop);color:#fff}
+.stop:disabled{background:#e3e9ee;color:var(--sub)}
+.lane.done .lcd{box-shadow:inset 0 0 0 4px var(--seg)}
+.lane.off .lcd,.lane.off .stop{visibility:hidden}
+
+#bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;background:var(--ink);
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#bar button{height:84px;border-radius:10px;font-weight:700;font-size:20px;padding:0 24px;background:#33465a;color:#fff;white-space:nowrap}
+#bar #start{background:var(--go);font-size:clamp(22px,3vw,34px)}
+#bar button:disabled{background:#263746;color:#93a3b0}
+
+dialog{border:0;color:inherit;background:var(--panel);padding:0}
+dialog::backdrop{background:rgba(23,36,47,.6)}
+#settings{width:100vw;height:100dvh;max-width:none;max-height:none}
+#settings[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:calc(12px + env(safe-area-inset-top)) 20px 12px;border-bottom:1px solid var(--line)}
+.head h2{font-size:22px}
+.btn{min-height:48px;padding:0 20px;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;white-space:nowrap}
+.scroll{overflow-y:auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.status{font-size:15px;line-height:1.7;color:var(--sub);margin-bottom:16px;max-width:60em}
+.status p.warn{color:#8c2406;font-weight:700}
+#people{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;list-style:none;padding:0}
+#people li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+.pick{padding:0;background:none;height:96px;width:96px;border-radius:8px;overflow:hidden}
+.pick .photo{height:100%;border-radius:8px}
+.pick .photo span{font-size:13px;line-height:1.4}
+.fields{display:grid;gap:6px;align-content:start;min-width:0}
+.fields label{font-size:14px;color:var(--sub)}
+.fields input{width:100%;height:44px;font-size:18px;border:1px solid #74838f;border-radius:8px;padding:0 10px;background:#fff;-webkit-user-select:text;user-select:text}
+.del{justify-self:start;min-height:36px;background:none;color:#8c2406;font-size:14px;padding:0;text-decoration:underline}
+
+#picker{margin:auto;width:min(860px,94vw);max-height:90dvh;border-radius:14px}
+#picker[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#picker .head{padding-top:12px}
+#choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;overflow-y:auto;padding:16px 20px 20px}
+.choice{background:#fff;border:2px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px;grid-template-rows:100px auto;min-width:0}
+.choice[aria-pressed=true]{border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
+.choice b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));pointer-events:none;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:14px 20px;font-size:17px;max-width:90vw}
+</style>
+</head>
+<body>
+<main id="main">
+  <div id="lanes"></div>
+  <div id="bar">
+    <button id="reset">リセット</button>
+    <button id="start">同時スタート</button>
+    <button id="openSettings">設定</button>
+  </div>
+</main>
+
+<dialog id="settings" aria-labelledby="st">
+  <div class="head"><h2 id="st">名前と写真の登録</h2><button class="btn" data-close>完了</button></div>
+  <div class="scroll">
+    <div class="status" id="status"></div>
+    <ul id="people"></ul>
+  </div>
+</dialog>
+
+<dialog id="picker" aria-labelledby="pt">
+  <div class="head"><h2 id="pt"></h2><button class="btn" data-close>閉じる</button></div>
+  <div id="choices"></div>
+</dialog>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const COUNT = 17, LANES = 3;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/* ---------- 名前・写真: この端末の IndexedDB にだけ保存 ---------- */
+const people = Array.from({length: COUNT}, (_, i) => ({no: i + 1, name: '', url: ''}));
+const label = p => p.name.trim() || p.no + '番';
+let dbp;
+const db = () => dbp ||= new Promise((ok, ng) => {
+  const r = indexedDB.open('stopwatch3', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+});
+async function store(mode, fn) {
+  const d = await db();
+  return new Promise((ok, ng) => {
+    const t = d.transaction('kv', mode), r = fn(t.objectStore('kv'));
+    t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => ng(t.error);
+  });
+}
+async function save(key, value) {
+  try { await store('readwrite', s => value == null ? s.delete(key) : s.put(value, key)); return true; }
+  catch (e) { console.error(e); toast('保存できませんでした。iPadの空き容量を確認してください。'); return false; }
+}
+function setUrl(p, buf) {
+  if (p.url) URL.revokeObjectURL(p.url);
+  p.url = buf ? URL.createObjectURL(new Blob([buf], {type: 'image/jpeg'})) : '';
+}
+async function loadPeople() {
+  await Promise.all(people.map(async p => {
+    p.name = await store('readonly', s => s.get('name-' + p.no)) || '';
+    setUrl(p, await store('readonly', s => s.get('photo-' + p.no)));
+  }));
+}
+// 写真は長辺1200pxに縮小して保存（位置情報などの付帯情報もここで消える）
+async function shrink(file) {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = el('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+    return await b.arrayBuffer();
+  } finally { URL.revokeObjectURL(src); }
+}
+function photoBox(p, empty) {
+  const box = el('div', 'photo');
+  if (p && p.url) { const i = el('img'); i.src = p.url; i.alt = ''; i.draggable = false; box.append(i); }
+  else box.append(el('span', '', empty));
+  return box;
+}
+
+/* ---------- 計測の状態（途中でアプリが閉じても復元できるよう記録） ---------- */
+// lane: {who: 番号 or 0(使わない), start: 開始時刻, end: 停止時刻}
+let lanes = Array.from({length: LANES}, (_, i) => ({who: i + 1, start: 0, end: 0}));
+try {
+  const s = JSON.parse(localStorage.getItem('lanes'));
+  if (Array.isArray(s) && s.length === LANES) lanes = s.map(l => ({who: +l.who || 0, start: +l.start || 0, end: +l.end || 0}));
+} catch {}
+const keep = () => { try { localStorage.setItem('lanes', JSON.stringify(lanes)); } catch {} };
+const running = l => l.start > 0 && !l.end;
+const anyRunning = () => lanes.some(running);
+const anyTime = () => lanes.some(l => l.start);
+
+/* ---------- 7セグメントのデジタル数字 ---------- */
+const W = 56, H = 100, T = 12, G = 1.2;
+const hz = y => `M${T/2+G} ${y}L${T+G} ${y-T/2}H${W-T-G}L${W-T/2-G} ${y}L${W-T-G} ${y+T/2}H${T+G}Z`;
+const vt = (x, a, b) => `M${x} ${a+G}L${x+T/2} ${a+T/2+G}V${b-T/2-G}L${x} ${b-G}L${x-T/2} ${b-T/2-G}V${a+T/2+G}Z`;
+const SEG = [hz(T/2), vt(W-T/2, T/2, H/2), vt(W-T/2, H/2, H-T/2), hz(H-T/2), vt(T/2, H/2, H-T/2), vt(T/2, T/2, H/2), hz(H/2)];
+const ON = ['012345', '12', '01346', '01236', '1256', '02356', '023456', '0125', '0123456', '012356'];
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+class Display {
+  constructor(box) { this.svg = sv('svg', {role: 'img'}); box.append(this.svg); this.shape = ''; }
+  build(shape) {
+    this.shape = shape; this.digits = []; this.svg.replaceChildren();
+    const root = sv('g', {transform: 'translate(9 0) skewX(-5)'}); this.svg.append(root);
+    let x = 0, k = 1;
+    for (const c of shape) {
+      const g = sv('g', {transform: `translate(${x} ${H * (1 - k)}) scale(${k})`}); root.append(g);
+      if (c === 'd') { const ps = SEG.map(d => g.appendChild(sv('path', {d}))); this.digits.push({ps, v: ''}); x += (W + 10) * k; }
+      else if (c === ':') { g.append(sv('path', {d: 'M3 26h12v12h-12zM3 62h12v12h-12z', class: 'on'})); x += 28; }
+      else { g.append(sv('path', {d: `M0 ${H-12}h12v12h-12z`, class: 'on'})); x += 20; k = .7; }
+    }
+    this.svg.setAttribute('viewBox', `0 0 ${x + 4} ${H}`);
+  }
+  show(ms) {
+    const cs = Math.floor(Math.max(0, ms) / 10), p = n => String(n).padStart(2, '0');
+    const text = `${p(Math.floor(cs / 6000))}:${p(Math.floor(cs / 100) % 60)}.${p(cs % 100)}`;
+    if (text === this.text) return; this.text = text;
+    const shape = text.replace(/\d/g, 'd'); if (shape !== this.shape) this.build(shape);
+    [...text.replace(/\D/g, '')].forEach((n, i) => {
+      const d = this.digits[i]; if (d.v === n) return; d.v = n;
+      d.ps.forEach((e, s) => e.setAttribute('class', ON[n].includes(s) ? 'on' : ''));
+    });
+  }
+}
+
+/* ---------- メイン画面 ---------- */
+// 指が触れた瞬間に反応させる（離した時ではなく）。キーボード操作にも対応
+function press(b, fn) {
+  b.addEventListener('pointerdown', e => { if (e.button === 0 && !b.disabled) fn(); });
+  b.addEventListener('click', e => { if (e.detail === 0 && !b.disabled) fn(); });
+}
+const views = lanes.map((_, i) => {
+  const root = el('section', 'lane'), who = el('button', 'who'), lcd = el('div', 'lcd'), stop = el('button', 'stop');
+  root.append(who, lcd, stop); $('lanes').append(root);
+  who.onclick = () => anyTime() ? toast('表示する人は、リセットしてから変えられます。') : openPicker(i);
+  press(stop, () => { const l = lanes[i]; if (!running(l)) return; l.end = Date.now(); keep(); render(); });
+  return {root, who, stop, disp: new Display(lcd)};
+});
+function renderWho() {
+  views.forEach((v, i) => {
+    const p = people[lanes[i].who - 1];
+    v.who.replaceChildren(el('div', 'name', p ? label(p) : '使わない'), photoBox(p, p ? '写真なし（タップして人を選ぶ）' : 'タップして人を選ぶ'));
+    v.who.setAttribute('aria-label', (p ? label(p) : '使わない') + '。タップして人を選ぶ');
+  });
+}
+function tick() { const now = Date.now(); views.forEach((v, i) => { const l = lanes[i]; v.disp.show(l.start ? (l.end || now) - l.start : 0); }); }
+let raf = 0;
+function loop() { tick(); raf = anyRunning() ? requestAnimationFrame(loop) : 0; }
+function render() {
+  views.forEach((v, i) => {
+    const l = lanes[i], done = l.start && l.end;
+    v.root.classList.toggle('off', !l.who); v.root.classList.toggle('done', !!done);
+    v.stop.disabled = !running(l); v.stop.textContent = done ? '停止しました' : '停止';
+    const p = people[l.who - 1]; v.stop.setAttribute('aria-label', (p ? label(p) + ' ' : '') + v.stop.textContent);
+    v.disp.svg.setAttribute('aria-label', '経過時間');
+  });
+  const run = anyRunning();
+  $('start').disabled = anyTime() || !lanes.some(l => l.who);
+  $('start').textContent = run ? '計測中' : anyTime() ? '計測終了' : '同時スタート';
+  $('reset').disabled = run || !anyTime();
+  $('openSettings').disabled = run;
+  tick(); if (run && !raf) raf = requestAnimationFrame(loop);
+  awake();
+}
+press($('start'), () => {
+  if (anyTime()) return;
+  const now = Date.now(); lanes.forEach(l => { if (l.who) { l.start = now; l.end = 0; } });
+  keep(); render();
+});
+$('reset').onclick = () => { if (anyRunning()) return; lanes.forEach(l => { l.start = l.end = 0; }); keep(); render(); };
+
+// 計測中は画面の自動ロックを防ぐ（対応しているiPadOSのみ）
+let lock = null, asking = false;
+async function awake() {
+  if (!navigator.wakeLock || asking) return;
+  asking = true;
+  try {
+    if (anyRunning() && document.visibilityState === 'visible') {
+      if (!lock || lock.released) lock = await navigator.wakeLock.request('screen');
+    }
+    if (!anyRunning() && lock) { const k = lock; lock = null; await k.release(); }
+  } catch {} finally { asking = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tick(); awake(); } });
+
+/* ---------- 人を選ぶ画面 ---------- */
+function openPicker(i) {
+  $('pt').textContent = ['左', '中央', '右'][i] + 'に表示する人';
+  const choose = no => {
+    const other = lanes.find((l, j) => j !== i && no && l.who === no);
+    if (other) other.who = lanes[i].who; // すでに別の列にいる人なら入れ替え
+    lanes[i].who = no; keep(); renderWho(); render(); $('picker').close();
+  };
+  $('choices').replaceChildren(...[...people, null].map(p => {
+    const no = p ? p.no : 0, b = el('button', 'choice');
+    b.append(photoBox(p, p ? '写真なし' : '―'), el('b', '', p ? label(p) : '使わない'));
+    b.setAttribute('aria-pressed', lanes[i].who === no); b.onclick = () => choose(no); return b;
+  }));
+  $('picker').showModal(); $('choices').scrollTop = 0;
+}
+
+/* ---------- 設定画面 ---------- */
+let target = null;
+function drawPeople() {
+  $('people').replaceChildren(...people.map(p => {
+    const li = el('li'), pick = el('button', 'pick'), f = el('div', 'fields'), lb = el('label', '', p.no + '番の名前'), inp = el('input'), del = el('button', 'del', '写真を消す');
+    const paint = () => { pick.replaceChildren(photoBox(p, '写真を選ぶ')); pick.setAttribute('aria-label', p.no + '番の写真を選ぶ'); del.hidden = !p.url; };
+    inp.id = lb.htmlFor = 'n' + p.no; inp.value = p.name; inp.maxLength = 30; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.oninput = () => { p.name = inp.value; save('name-' + p.no, p.name); };
+    pick.onclick = () => { target = {p, paint}; $('file').value = ''; $('file').click(); };
+    del.onclick = async () => { if (await save('photo-' + p.no, null)) { setUrl(p, null); paint(); } };
+    paint(); f.append(lb, inp, del); li.append(pick, f); return li;
+  }));
+}
+$('file').onchange = async () => {
+  const file = $('file').files[0], t = target; if (!file || !t) return;
+  let buf; try { buf = await shrink(file); } catch (e) { console.error(e); return toast('この写真は読み込めませんでした。別の写真を選んでください。'); }
+  if (await save('photo-' + t.p.no, buf)) { setUrl(t.p, buf); t.paint(); }
+};
+let offline = 'wait';
+function drawStatus() {
+  const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const line = (t, w) => el('p', w ? 'warn' : '', t);
+  $('status').replaceChildren(
+    line('名前と写真は、この端末の中にだけ保存されます。入力すると自動で保存されます。'),
+    offline === 'ok' ? line('オフラインの準備：完了（ネットがなくても起動できます）')
+      : offline === 'wait' ? line('オフラインの準備：準備中')
+      : line('オフラインの準備：未完了。ネットにつないで、もう一度開いてください。', true),
+    ...(home ? [] : [line('ホーム画面のアイコンから開いていません。iPadでは、ホーム画面に追加し、そのアイコンから開いて登録してください。', true)]));
+}
+$('openSettings').onclick = () => {
+  drawPeople(); drawStatus(); $('settings').showModal();
+  navigator.storage?.persist?.().catch(() => {}); // 端末に自動削除されにくくする
+};
+$('settings').addEventListener('close', () => { renderWho(); render(); });
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+let tt;
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.hidden = false;
+  (document.querySelector('dialog[open]') || document.body).append(t);
+  clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500);
+}
+
+/* ---------- 起動 ---------- */
+renderWho(); render();
+loadPeople().then(() => { renderWho(); render(); }, e => { console.error(e); toast('登録データを読み込めませんでした。'); });
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => { if (!navigator.serviceWorker.controller) { offline = 'ng'; drawStatus(); } });
+  navigator.serviceWorker.ready.then(() => { offline = 'ok'; drawStatus(); });
+} else offline = 'ng';
+</script>
+</body>
+</html>
