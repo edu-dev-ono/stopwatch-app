@@ -32,7 +32,7 @@ button:disabled{cursor:default}
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px;min-height:0}
 .lane{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:10px;min-height:0;min-width:0;
-  grid-template-rows:minmax(0,1fr) auto auto}
+  grid-template-rows:minmax(0,1fr) auto auto auto}
 .who{background:none;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;min-width:0;border-radius:8px}
 .name{font-size:clamp(20px,3vw,36px);font-weight:700;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .photo{min-height:0;border-radius:8px;overflow:hidden;background:#e3e9ee;display:grid;place-items:center;position:relative;color:var(--sub)}
@@ -41,12 +41,15 @@ button:disabled{cursor:default}
 .lcd{background:var(--lcd);border-radius:8px;padding:clamp(10px,1.6vw,20px) clamp(8px,1.2vw,16px);box-shadow:inset 0 0 0 2px #9dab92}
 .lcd svg{display:block;width:100%;height:auto}
 .lcd path{fill:var(--ghost)} .lcd .on{fill:var(--seg)}
+.best{min-height:44px;background:none;border-radius:8px;font-size:clamp(16px,1.9vw,21px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.best:disabled{color:inherit}
+.best.new{background:#ffd84a}
 .stop{height:clamp(72px,12vh,110px);border-radius:10px;font-size:clamp(22px,2.8vw,32px);font-weight:700;background:var(--stop);color:#fff}
 .stop:disabled{background:#e3e9ee;color:var(--sub)}
 .lane.done .lcd{box-shadow:inset 0 0 0 4px var(--seg)}
-.lane.off .lcd,.lane.off .stop{visibility:hidden}
+.lane.off .best,.lane.off .lcd,.lane.off .stop{visibility:hidden}
 
-#bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;background:var(--ink);
+#bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;background:var(--ink);
   padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
 #bar button{height:84px;border-radius:10px;font-weight:700;font-size:20px;padding:0 24px;background:#33465a;color:#fff;white-space:nowrap}
 #bar #start{background:var(--go);font-size:clamp(22px,3vw,34px)}
@@ -79,6 +82,40 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 .choice{background:#fff;border:2px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px;grid-template-rows:100px auto;min-width:0}
 .choice[aria-pressed=true]{border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
 .choice b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#settings .recs{justify-self:start;min-height:36px;background:none;padding:0;font-size:14px;text-decoration:underline}
+#rank{width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--ink);color:#fff;overflow:hidden}
+#rank[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#rank .head{border:0} #rank .head h2{font-size:28px}
+#rank .head .btn{background:#33465a}
+#board{position:relative;margin:4px 16px}
+#board p{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;text-align:center;line-height:1.8}
+.row{position:absolute;left:0;top:0;display:grid;grid-template-columns:calc(var(--h)*.95) calc(var(--h)*.95) minmax(0,1fr) auto calc(var(--h)*2.5);
+  align-items:center;gap:10px;padding:0 12px 0 0;background:var(--panel);color:var(--ink);border-radius:10px;overflow:hidden;text-align:left;will-change:transform}
+.row .no{height:100%;display:grid;place-items:center;background:#b9c6d1;font-size:calc(var(--h)*.5);font-weight:800;font-variant-numeric:tabular-nums}
+.row[data-r="1"] .no{background:#ffc91f}.row[data-r="2"] .no{background:#dfe6ec}.row[data-r="3"] .no{background:#e39a5c}
+.row .photo{height:calc(var(--h) - 10px);border-radius:6px}
+.row .photo span{display:none}
+.row .nm{font-size:clamp(16px,calc(var(--h)*.36),32px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tag{font-size:clamp(13px,calc(var(--h)*.25),20px);font-weight:700;white-space:nowrap;opacity:0;transition:opacity .3s}
+.row .tag.on{opacity:1}.row .tag.up{color:#0b6b4b}.row .tag.down{color:var(--sub)}
+.row .lcd{padding:calc(var(--h)*.1) 8px;border-radius:6px}
+.row .none{font-size:15px;color:var(--sub);text-align:center}
+.row.hot{background:#ffe88a}
+.row.up{box-shadow:0 0 0 4px #ffc91f,0 14px 34px rgba(0,0,0,.55)}
+#rankBar{padding:10px 16px calc(14px + env(safe-area-inset-bottom));text-align:center}
+#reveal{min-height:72px;width:min(560px,100%);border-radius:10px;background:#ffc91f;color:var(--ink);font-size:26px;font-weight:800}
+#reveal:disabled{background:#33465a;color:#a9b8c4}
+
+#recs{margin:auto;width:min(560px,94vw);max-height:90dvh;border-radius:14px}
+#recs[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#recs .head{padding-top:12px}
+#recs h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recs ul{list-style:none;padding:0}
+#recs li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;border-bottom:1px solid var(--line);min-height:56px;font-size:15px}
+#recs li b{font-size:22px;font-variant-numeric:tabular-nums}
+#recs li.top{background:#ffe88a;margin:0 -10px;padding:0 10px}
+#recs .del{min-height:44px;min-width:64px}
+#recs .all{margin-top:16px}
 #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));pointer-events:none;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:14px 20px;font-size:17px;max-width:90vw}
 </style>
 </head>
@@ -88,6 +125,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
   <div id="bar">
     <button id="reset">リセット</button>
     <button id="start">同時スタート</button>
+    <button id="openRank">順位</button>
     <button id="openSettings">設定</button>
   </div>
 </main>
@@ -104,12 +142,22 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
   <div class="head"><h2 id="pt"></h2><button class="btn" data-close>閉じる</button></div>
   <div id="choices"></div>
 </dialog>
+<dialog id="rank" aria-labelledby="rt">
+  <div class="head"><h2 id="rt">ベストタイム順位</h2><button class="btn" data-close>もどる</button></div>
+  <div id="board"></div>
+  <div id="rankBar"><button id="reveal"></button></div>
+</dialog>
+
+<dialog id="recs" aria-labelledby="ct">
+  <div class="head"><h2 id="ct"></h2><button class="btn" data-close>閉じる</button></div>
+  <div class="scroll" id="recList"></div>
+</dialog>
 <input type="file" id="file" accept="image/*" hidden>
 <div id="toast" role="status" hidden></div>
 
 <script>
 'use strict';
-const COUNT = 17, LANES = 3;
+const APP = 2, COUNT = 17, LANES = 3;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -142,6 +190,23 @@ async function loadPeople() {
     p.name = await store('readonly', s => s.get('name-' + p.no)) || '';
     setUrl(p, await store('readonly', s => s.get('photo-' + p.no)));
   }));
+}
+/* ---------- 記録: 1回の計測ごとに1件。これも端末の中だけに保存 ---------- */
+const recs = new Map(); // 'rec-番号-開始時刻' -> {no, cs: 100分の1秒, at: 止めた時刻}
+let board = {prev: {}, cur: {}}; // 順位画面で前回・今回発表したベスト
+const recKey = l => `rec-${l.who}-${l.start}`;
+const listOf = no => [...recs].filter(([, r]) => r.no === no).sort((a, b) => b[1].at - a[1].at);
+const bestOf = (no, skip) => { const a = listOf(no).filter(([k]) => k !== skip).map(([, r]) => r.cs); return a.length ? Math.min(...a) : null; };
+const two = n => String(n).padStart(2, '0');
+const fmt = cs => `${two(Math.floor(cs / 6000))}:${two(Math.floor(cs / 100) % 60)}.${two(cs % 100)}`;
+function addRecord(l) {
+  const r = {no: l.who, cs: Math.floor(Math.max(0, l.end - l.start) / 10), at: l.end};
+  recs.set(recKey(l), r); save(recKey(l), r);
+}
+async function loadRecords() {
+  const range = IDBKeyRange.bound('rec-', 'rec-\uffff');
+  const [ks, vs, b] = await Promise.all([store('readonly', s => s.getAllKeys(range)), store('readonly', s => s.getAll(range)), store('readonly', s => s.get('board'))]);
+  ks.forEach((k, i) => recs.set(k, vs[i])); if (b) board = b;
 }
 // 写真は長辺1200pxに縮小して保存（位置情報などの付帯情報もここで消える）
 async function shrink(file) {
@@ -215,11 +280,12 @@ function press(b, fn) {
   b.addEventListener('click', e => { if (e.detail === 0 && !b.disabled) fn(); });
 }
 const views = lanes.map((_, i) => {
-  const root = el('section', 'lane'), who = el('button', 'who'), lcd = el('div', 'lcd'), stop = el('button', 'stop');
-  root.append(who, lcd, stop); $('lanes').append(root);
+  const root = el('section', 'lane'), who = el('button', 'who'), lcd = el('div', 'lcd'), best = el('button', 'best'), stop = el('button', 'stop');
+  root.append(who, lcd, best, stop); $('lanes').append(root);
   who.onclick = () => anyTime() ? toast('表示する人は、リセットしてから変えられます。') : openPicker(i);
-  press(stop, () => { const l = lanes[i]; if (!running(l)) return; l.end = Date.now(); keep(); render(); });
-  return {root, who, stop, disp: new Display(lcd)};
+  press(stop, () => { const l = lanes[i]; if (!running(l)) return; l.end = Date.now(); addRecord(l); keep(); render(); });
+  best.onclick = () => openRecs(lanes[i].who);
+  return {root, who, best, stop, disp: new Display(lcd)};
 });
 function renderWho() {
   views.forEach((v, i) => {
@@ -232,18 +298,22 @@ function tick() { const now = Date.now(); views.forEach((v, i) => { const l = la
 let raf = 0;
 function loop() { tick(); raf = anyRunning() ? requestAnimationFrame(loop) : 0; }
 function render() {
+  const run = anyRunning();
   views.forEach((v, i) => {
     const l = lanes[i], done = l.start && l.end;
     v.root.classList.toggle('off', !l.who); v.root.classList.toggle('done', !!done);
     v.stop.disabled = !running(l); v.stop.textContent = done ? '停止しました' : '停止';
     const p = people[l.who - 1]; v.stop.setAttribute('aria-label', (p ? label(p) + ' ' : '') + v.stop.textContent);
     v.disp.svg.setAttribute('aria-label', '経過時間');
+    const b = bestOf(l.who), key = recKey(l), old = bestOf(l.who, key), mine = done && recs.get(key);
+    const isNew = !!mine && old != null && mine.cs < old;
+    v.best.textContent = b == null ? 'まだ記録なし' : (isNew ? 'ベスト更新！ ' : 'ベスト ') + fmt(b);
+    v.best.classList.toggle('new', isNew); v.best.disabled = run || b == null;
   });
-  const run = anyRunning();
   $('start').disabled = anyTime() || !lanes.some(l => l.who);
   $('start').textContent = run ? '計測中' : anyTime() ? '計測終了' : '同時スタート';
   $('reset').disabled = run || !anyTime();
-  $('openSettings').disabled = run;
+  $('openSettings').disabled = $('openRank').disabled = run;
   tick(); if (run && !raf) raf = requestAnimationFrame(loop);
   awake();
 }
@@ -288,13 +358,14 @@ function openPicker(i) {
 let target = null;
 function drawPeople() {
   $('people').replaceChildren(...people.map(p => {
-    const li = el('li'), pick = el('button', 'pick'), f = el('div', 'fields'), lb = el('label', '', p.no + '番の名前'), inp = el('input'), del = el('button', 'del', '写真を消す');
+    const li = el('li'), pick = el('button', 'pick'), f = el('div', 'fields'), lb = el('label', '', p.no + '番の名前'), inp = el('input'), del = el('button', 'del', '写真を消す'), rec = el('button', 'recs', '記録を見る');
+    rec.onclick = () => openRecs(p.no);
     const paint = () => { pick.replaceChildren(photoBox(p, '写真を選ぶ')); pick.setAttribute('aria-label', p.no + '番の写真を選ぶ'); del.hidden = !p.url; };
     inp.id = lb.htmlFor = 'n' + p.no; inp.value = p.name; inp.maxLength = 30; inp.autocomplete = 'off'; inp.spellcheck = false;
     inp.oninput = () => { p.name = inp.value; save('name-' + p.no, p.name); };
     pick.onclick = () => { target = {p, paint}; $('file').value = ''; $('file').click(); };
     del.onclick = async () => { if (await save('photo-' + p.no, null)) { setUrl(p, null); paint(); } };
-    paint(); f.append(lb, inp, del); li.append(pick, f); return li;
+    paint(); f.append(lb, inp, rec, del); li.append(pick, f); return li;
   }));
 }
 $('file').onchange = async () => {
@@ -307,10 +378,11 @@ function drawStatus() {
   const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const line = (t, w) => el('p', w ? 'warn' : '', t);
   $('status').replaceChildren(
-    line('名前と写真は、この端末の中にだけ保存されます。入力すると自動で保存されます。'),
+    line('名前・写真・記録は、この端末の中にだけ保存されます。入力すると自動で保存されます。'),
     offline === 'ok' ? line('オフラインの準備：完了（ネットがなくても起動できます）')
       : offline === 'wait' ? line('オフラインの準備：準備中')
       : line('オフラインの準備：未完了。ネットにつないで、もう一度開いてください。', true),
+    line('アプリの版：' + APP),
     ...(home ? [] : [line('ホーム画面のアイコンから開いていません。iPadでは、ホーム画面に追加し、そのアイコンから開いて登録してください。', true)]));
 }
 $('openSettings').onclick = () => {
@@ -320,17 +392,118 @@ $('openSettings').onclick = () => {
 $('settings').addEventListener('close', () => { renderWho(); render(); });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
+/* ---------- 記録の一覧 ---------- */
+function confirmBtn(cls, text, fn) { // 1回目で確認、2回目で実行
+  const b = el('button', cls, text); let t = 0;
+  b.onclick = () => { if (t) { clearTimeout(t); fn(); } else { b.textContent = 'もう一度押すと消えます'; t = setTimeout(() => { t = 0; b.textContent = text; }, 3000); } };
+  return b;
+}
+function openRecs(no) { drawRecs(no); if (!$('recs').open) $('recs').showModal(); }
+function drawRecs(no) {
+  const list = listOf(no), best = bestOf(no), ul = el('ul');
+  $('ct').textContent = label(people[no - 1]) + ' の記録（' + list.length + '回）';
+  const remove = async ks => { for (const k of ks) if (await save(k, null)) recs.delete(k); drawRecs(no); render(); if ($('rank').open) rankIdle(); };
+  for (const [k, r] of list) {
+    const li = el('li', r.cs === best ? 'top' : ''), d = new Date(r.at);
+    li.append(el('span', '', `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}${r.cs === best ? '　ベスト' : ''}`), el('b', '', fmt(r.cs)), confirmBtn('del', '消す', () => remove([k])));
+    ul.append(li);
+  }
+  $('recList').replaceChildren(list.length ? ul : el('p', '', 'まだ記録がありません。'));
+  if (list.length > 1) $('recList').append(confirmBtn('del all', 'この人の記録をすべて消す', () => remove(list.map(x => x[0]))));
+}
+
+/* ---------- 順位画面 ---------- */
+const bests = () => Object.fromEntries(people.map(p => [p.no, bestOf(p.no)]).filter(x => x[1] != null));
+const same = (a, b) => people.every(p => a[p.no] === b[p.no]);
+let rows = new Map(), shown = [], playId = 0;
+function standing(snap) { // 同じタイムは同じ順位。記録のない人は下に番号順
+  const a = people.filter(p => p.name.trim() || p.url || bestOf(p.no) != null)
+    .map(p => ({no: p.no, cs: snap[p.no] ?? null})).sort((x, y) => (x.cs ?? Infinity) === (y.cs ?? Infinity) ? x.no - y.no : (x.cs ?? Infinity) - (y.cs ?? Infinity));
+  a.forEach((x, i) => { x.rank = x.cs == null ? 0 : i && a[i - 1].cs === x.cs ? a[i - 1].rank : i + 1; });
+  return a;
+}
+function setTime(row, cs) {
+  if (row.cs === cs) return; row.cs = cs;
+  if (cs == null) row.time.replaceChildren(el('div', 'none', '記録なし'));
+  else { const b = el('div', 'lcd'); row.time.replaceChildren(b); new Display(b).show(cs * 10); b.firstChild.setAttribute('aria-label', fmt(cs)); }
+}
+const setRank = (row, n) => { row.no.textContent = n || '–'; row.root.dataset.r = n; };
+function place(order) { // 全員が1画面に入るよう、人数と向きで1列か2列に
+  shown = order;
+  const B = $('board'), w = B.clientWidth, h = B.clientHeight, n = order.length, gap = 8;
+  const cols = w > h && n > 8 ? 2 : 1, per = Math.ceil(n / cols), rh = Math.min(96, (h - gap * (per - 1)) / per);
+  const rw = cols === 2 ? (w - 16) / 2 : Math.min(w, 900), x0 = cols === 2 ? 0 : (w - rw) / 2;
+  order.forEach((o, i) => {
+    const r = rows.get(o.no), s = r.root.style; s.width = rw + 'px'; s.height = rh + 'px'; s.setProperty('--h', rh + 'px');
+    r.pos = `translate(${x0 + Math.floor(i / per) * (rw + 16)}px,${(i % per) * (rh + gap)}px)`; s.transform = r.pos;
+  });
+}
+function still(snap) { // 動きなしで並べる
+  const order = standing(snap); rows = new Map();
+  $('board').replaceChildren(...order.map(o => {
+    const p = people[o.no - 1], root = el('button', 'row'), no = el('div', 'no'), tag = el('div', 'tag'), time = el('div');
+    root.append(no, photoBox(p, ''), el('div', 'nm', label(p)), tag, time); root.onclick = () => openRecs(o.no);
+    const r = {root, no, tag, time}; rows.set(o.no, r); setRank(r, o.rank); setTime(r, o.cs); return root;
+  }));
+  if (!order.length) $('board').append(el('p', '', '設定で名前を登録すると、ここに並びます。'));
+  place(order); return order;
+}
+function rankIdle() {
+  const now = bests(), any = Object.keys(now).length > 0;
+  $('reveal').disabled = !any && same(now, board.cur);
+  $('reveal').textContent = !same(now, board.cur) ? '順位を発表' : any ? 'もう一度見る' : 'まだ記録がありません';
+}
+async function play() {
+  const id = ++playId, wait = ms => new Promise(r => setTimeout(r, ms)), gone = () => id !== playId;
+  const now = bests();
+  if (!same(now, board.cur)) { board = {prev: board.cur, cur: now}; save('board', board); }
+  $('reveal').disabled = true; $('reveal').textContent = '発表中';
+  const from = still(board.prev), to = standing(board.cur), before = new Map(from.map((o, i) => [o.no, {...o, i}]));
+  await wait(700); if (gone()) return;
+  // 1) 新しいベストに書きかわる
+  let changed = false;
+  for (const o of to) { const r = rows.get(o.no); if (r.cs !== o.cs) { changed = true; setTime(r, o.cs); r.root.classList.add('hot'); } }
+  if (changed) { await wait(1100); if (gone()) return; }
+  // 2) 枠が動いて入れ替わる。下の順位から動き出し、1位が最後に決まる
+  const old = new Map([...rows].map(([k, r]) => [k, r.pos])); place(to);
+  const n = to.length, D = 1500, step = Math.min(160, 2000 / n);
+  const moves = to.map((o, i) => {
+    const r = rows.get(o.no), a = old.get(o.no), b = r.pos, up = before.get(o.no).i > i, delay = (n - 1 - i) * step;
+    if (a === b) { setTimeout(() => gone() || setRank(r, o.rank), delay + D / 2); return wait(0); }
+    r.root.style.zIndex = up ? 100 + n - i : 1; r.root.classList.toggle('up', up);
+    const k = up ? 1.05 : .95;
+    const an = r.root.animate([{transform: a + ' scale(1)'}, {transform: a + ` scale(${k})`, offset: .15, easing: 'cubic-bezier(.65,0,.2,1)'}, {transform: b + ` scale(${k})`, offset: .85}, {transform: b + ' scale(1)'}], {duration: D, delay, fill: 'backwards'});
+    setTimeout(() => gone() || setRank(r, o.rank), delay + D * .6);
+    return an.finished.catch(() => {}).then(() => { r.root.classList.remove('up'); r.root.style.zIndex = ''; });
+  });
+  await Promise.all([...moves, wait(D)]); if (gone()) return;
+  // 3) 前回からの順位の動きを表示
+  for (const o of to) {
+    const r = rows.get(o.no), was = before.get(o.no).rank, d = was - o.rank; r.root.classList.remove('hot');
+    if (!o.rank) continue;
+    r.tag.textContent = !was ? '初登場' : d > 0 ? '▲' + d : d < 0 ? '▼' + -d : '';
+    r.tag.className = 'tag on ' + (!was || d > 0 ? 'up' : 'down');
+  }
+  rankIdle();
+}
+$('reveal').onclick = play;
+$('openRank').onclick = () => { $('rank').showModal(); still(board.cur); rankIdle(); };
+$('rank').addEventListener('close', () => { playId++; });
+addEventListener('resize', () => { if ($('rank').open) place(shown); });
+
 let tt;
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.hidden = false;
-  (document.querySelector('dialog[open]') || document.body).append(t);
+  ([...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(t);
   clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500);
 }
 
 /* ---------- 起動 ---------- */
 renderWho(); render();
-loadPeople().then(() => { renderWho(); render(); }, e => { console.error(e); toast('登録データを読み込めませんでした。'); });
+Promise.all([loadPeople(), loadRecords()]).then(() => { renderWho(); render(); }, e => { console.error(e); toast('登録データを読み込めませんでした。'); });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // 新しい版が届いたら、使っていない時だけ自動で切り替える
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!anyTime() && !document.querySelector('dialog[open]')) location.reload(); });
   navigator.serviceWorker.register('sw.js').catch(() => { if (!navigator.serviceWorker.controller) { offline = 'ng'; drawStatus(); } });
   navigator.serviceWorker.ready.then(() => { offline = 'ok'; drawStatus(); });
 } else offline = 'ng';
