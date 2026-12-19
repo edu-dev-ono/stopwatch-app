@@ -7,9 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="3連タイマー">
+<meta name="apple-mobile-web-app-title" content="ならべるタイマー">
 <meta name="theme-color" content="#d5dde4">
-<title>3連ストップウォッチ</title>
+<title>ならべるストップウォッチ</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -30,24 +30,29 @@ button:disabled{cursor:default}
 
 #main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-#lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px;min-height:0}
+#lanes{--n:3;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;padding:12px;min-height:0}
+#lanes.many{gap:8px;padding:8px}
+#lanes.many .lane{padding:8px;gap:8px}
 .lane{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:10px;min-height:0;min-width:0;
   grid-template-rows:minmax(0,1fr) auto auto auto}
 .who{background:none;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;min-width:0;border-radius:8px}
-.name{font-size:clamp(20px,3vw,36px);font-weight:700;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name{font-size:clamp(16px,calc(9vw / var(--n)),36px);font-weight:700;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .photo{min-height:0;border-radius:8px;overflow:hidden;background:#e3e9ee;display:grid;place-items:center;position:relative;color:var(--sub)}
 .photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 .photo span{font-size:15px;padding:8px}
 .lcd{background:var(--lcd);border-radius:8px;padding:clamp(10px,1.6vw,20px) clamp(8px,1.2vw,16px);box-shadow:inset 0 0 0 2px #9dab92}
 .lcd svg{display:block;width:100%;height:auto}
 .lcd path{fill:var(--ghost)} .lcd .on{fill:var(--seg)}
-.best{min-height:44px;background:none;border-radius:8px;font-size:clamp(16px,1.9vw,21px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.best{min-height:44px;background:none;border-radius:8px;font-size:clamp(14px,calc(5.7vw / var(--n)),21px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.best span{white-space:nowrap;display:inline-block}
 .best:disabled{color:inherit}
 .best.new{background:#ffd84a}
-.stop{height:clamp(72px,12vh,110px);border-radius:10px;font-size:clamp(22px,2.8vw,32px);font-weight:700;background:var(--stop);color:#fff}
+.stop{height:clamp(64px,12vh,110px);border-radius:10px;font-size:clamp(18px,calc(8.4vw / var(--n)),32px);font-weight:700;background:var(--stop);color:#fff}
 .stop:disabled{background:#e3e9ee;color:var(--sub)}
 .lane.done .lcd{box-shadow:inset 0 0 0 4px var(--seg)}
 .lane.off .best,.lane.off .lcd,.lane.off .stop{visibility:hidden}
+.lane.hide{display:none}
+#lanes.rows2 .stop{height:clamp(56px,8vh,90px)}
 
 #bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;background:var(--ink);
   padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
@@ -128,6 +133,12 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 .att[aria-pressed=false]{background:#e3e9ee;border-color:var(--line);color:var(--sub)}
 .att[aria-pressed=false] i{color:#8c2406}.att[aria-pressed=false] .photo{opacity:.4}
 #tools,#sounds{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+#count{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px}
+#count b{font-size:17px;margin-right:6px}
+#count button{min-width:64px;min-height:52px;border-radius:10px;background:#e3e9ee;font-size:20px;font-weight:800;border:2px solid var(--line)}
+#count button[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#fff}
+#count button:disabled{opacity:.45}
+#count small{font-size:14px;color:var(--sub);flex-basis:100%}
 .btn.danger{background:#a82a08}
 .btn:disabled{background:#d3dbe1;color:#5d6b76}
 #all{margin:auto;width:min(720px,94vw);height:min(90dvh,900px);border-radius:14px}
@@ -159,9 +170,10 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 </main>
 
 <dialog id="settings" aria-labelledby="st">
-  <div class="head"><h2 id="st">名前と写真の登録</h2><button class="btn" data-close>完了</button></div>
+  <div class="head"><h2 id="st">設定</h2><button class="btn" data-close>完了</button></div>
   <div class="scroll">
     <div class="status" id="status"></div>
+    <div id="count" role="group" aria-labelledby="countT"><b id="countT">ストップウォッチの数</b></div>
     <div id="tools"><button class="btn" id="openAtt"></button><button class="btn" id="openAll">記録を選んで消す</button><button class="btn danger" id="wipe">記録をすべて消す</button></div>
     <div id="sounds"><button class="btn" id="fxToggle"></button><button class="btn" id="bgmToggle"></button><button class="btn" id="sndTest">音を試す</button></div>
     <ul id="people"></ul>
@@ -203,7 +215,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 
 <script>
 'use strict';
-const APP = 6, COUNT = 30, LANES = 3;
+const APP = 7, COUNT = 30, MAX = 6, MIN = 2; // MAX: 並べられるストップウォッチの最大数
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -284,12 +296,18 @@ function photoBox(p, empty) {
 
 /* ---------- 計測の状態（途中でアプリが閉じても復元できるよう記録） ---------- */
 // lane: {who: 番号 or 0(使わない), start: 開始時刻, end: 停止時刻}
-let lanes = Array.from({length: LANES}, (_, i) => ({who: i + 1, start: 0, end: 0}));
+// 並べる数（2〜6）。localStorage の 'count'。前の版から更新したときは3のまま
+let N = 3;
+try { const c = +localStorage.getItem('count'); if (c >= MIN && c <= MAX) N = c; } catch {}
+let slots = Array.from({length: MAX}, (_, i) => ({who: i + 1, start: 0, end: 0})); // 6つ分。表示するのは先頭のN個
 try {
   const s = JSON.parse(localStorage.getItem('lanes'));
-  if (Array.isArray(s) && s.length === LANES) lanes = s.map(l => ({who: +l.who || 0, start: +l.start || 0, end: +l.end || 0}));
+  if (Array.isArray(s)) s.slice(0, MAX).forEach((l, i) => { slots[i] = {who: +l.who || 0, start: +l.start || 0, end: +l.end || 0}; });
+  // 前の版は3つ分だけ保存していた。増えた枠に同じ人が重ならないようにする
+  slots.forEach((l, i) => { if (l.who && slots.slice(0, i).some(o => o.who === l.who)) l.who = 0; });
 } catch {}
-const keep = () => { try { localStorage.setItem('lanes', JSON.stringify(lanes)); } catch {} };
+let lanes = slots.slice(0, N);
+const keep = () => { try { localStorage.setItem('lanes', JSON.stringify(slots)); } catch {} };
 const running = l => l.start > 0 && !l.end;
 const anyRunning = () => lanes.some(running);
 const anyTime = () => lanes.some(l => l.start);
@@ -509,7 +527,7 @@ function press(b, fn) {
   b.addEventListener('pointerdown', e => { if (e.button === 0 && !b.disabled) fn(); });
   b.addEventListener('click', e => { if (e.detail === 0 && !b.disabled) fn(); });
 }
-const views = lanes.map((_, i) => {
+const views = slots.map((_, i) => {
   const root = el('section', 'lane'), who = el('button', 'who'), lcd = el('div', 'lcd'), best = el('button', 'best'), stop = el('button', 'stop');
   root.append(who, lcd, best, stop); $('lanes').append(root);
   who.onclick = () => anyTime() ? toast('表示する人は、リセットしてから変えられます。') : openPicker(i);
@@ -517,27 +535,35 @@ const views = lanes.map((_, i) => {
   best.onclick = () => openRecs(lanes[i].who);
   return {root, who, best, stop, disp: new Display(lcd)};
 });
+// 並べる数と画面の向きから、列の数を決める。縦向きで4つ以上なら2段にする
+function layout() {
+  const tall = innerHeight > innerWidth, rows = tall && N >= 4 ? 2 : 1, cols = Math.ceil(N / rows), L = $('lanes');
+  L.style.setProperty('--n', cols); L.classList.toggle('many', cols >= 5); L.classList.toggle('rows2', rows === 2);
+  views.forEach((v, i) => v.root.classList.toggle('hide', i >= N));
+}
+addEventListener('resize', layout);
 function renderWho() {
-  views.forEach((v, i) => {
+  lanes.forEach((_, i) => { const v = views[i];
     const p = people[lanes[i].who - 1];
     v.who.replaceChildren(el('div', 'name', p ? label(p) : '使わない'), photoBox(p, p ? '写真なし（タップして人を選ぶ）' : 'タップして人を選ぶ'));
     v.who.setAttribute('aria-label', (p ? label(p) : '使わない') + '。タップして人を選ぶ');
   });
 }
-function tick() { const now = Date.now(); views.forEach((v, i) => { const l = lanes[i]; v.disp.show(l.start ? (l.end || now) - l.start : 0); }); }
+function tick() { const now = Date.now(); lanes.forEach((l, i) => { const v = views[i]; v.disp.show(l.start ? (l.end || now) - l.start : 0); }); }
 let raf = 0;
 function loop() { tick(); raf = anyRunning() ? requestAnimationFrame(loop) : 0; }
 function render() {
-  const run = anyRunning();
-  views.forEach((v, i) => {
-    const l = lanes[i], done = l.start && l.end;
+  const run = anyRunning(); layout();
+  lanes.forEach((l, i) => {
+    const v = views[i], done = l.start && l.end;
     v.root.classList.toggle('off', !l.who); v.root.classList.toggle('done', !!done);
     v.stop.disabled = !running(l); v.stop.textContent = done ? '停止しました' : '停止';
     const p = people[l.who - 1]; v.stop.setAttribute('aria-label', (p ? label(p) + ' ' : '') + v.stop.textContent);
     v.disp.svg.setAttribute('aria-label', '経過時間');
     const b = bestOf(l.who), key = recKey(l), old = bestOf(l.who, key), mine = done && recs.get(key);
     const isNew = !!mine && old != null && mine.cs < old;
-    v.best.textContent = b == null ? 'まだ記録なし' : (isNew ? 'ベスト更新！ ' : 'ベスト ') + fmt(b);
+    if (b == null) v.best.textContent = 'まだ記録なし';
+    else v.best.replaceChildren(el('span', '', isNew ? 'ベスト更新！' : 'ベスト'), ' ', el('span', '', fmt(b)));
     v.best.classList.toggle('new', isNew); v.best.disabled = run || b == null;
   });
   $('start').disabled = anyTime() || !lanes.some(l => l.who);
@@ -570,7 +596,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- 人を選ぶ画面 ---------- */
 function openPicker(i) {
-  $('pt').textContent = ['左', '中央', '右'][i] + 'に表示する人';
+  $('pt').textContent = (N === 2 ? ['左', '右'][i] : N === 3 ? ['左', '中央', '右'][i] : `${i + 1}つ目`) + 'に表示する人';
   const choose = no => {
     const other = lanes.find((l, j) => j !== i && no && l.who === no);
     if (other) other.who = lanes[i].who; // すでに別の列にいる人なら入れ替え
@@ -604,6 +630,28 @@ $('file').onchange = async () => {
   let buf; try { buf = await shrink(file); } catch (e) { console.error(e); return toast('この写真は読み込めませんでした。別の写真を選んでください。'); }
   if (await save('photo-' + t.p.no, buf)) { setUrl(t.p, buf); t.paint(); }
 };
+// ストップウォッチの数を選ぶ（計測していない時だけ）
+function drawCount() {
+  const box = $('count'), lock = anyTime();
+  box.replaceChildren(el('b', '', 'ストップウォッチの数'), ...Array.from({length: MAX - MIN + 1}, (_, k) => {
+    const n = MIN + k, b = el('button', '', n); b.setAttribute('aria-pressed', n === N); b.setAttribute('aria-label', n + 'つ');
+    b.disabled = lock; b.onclick = () => setCount(n); return b;
+  }), el('small', '', lock ? '計測中・計測後は変えられません。メイン画面で「リセット」を押してから変えてください。'
+    : '同時に計る人数です。数が多いほど、1人分の表示は小さくなります。'));
+}
+function setCount(n) {
+  if (anyTime() || n === N) return;
+  N = n; lanes = slots.slice(0, N);
+  // 増えた枠には、まだ並んでいない出席の人を順に入れる
+  lanes.forEach((l, i) => {
+    const p = people[l.who - 1], dup = lanes.slice(0, i).some(o => o.who === l.who);
+    if (l.who && p && !dup && (present(p) || !people.some(member))) return;
+    const next = people.find(q => (people.some(member) ? present(q) : true) && !lanes.some(o => o.who === q.no));
+    l.who = next ? next.no : 0;
+  });
+  try { localStorage.setItem('count', N); } catch {}
+  keep(); renderWho(); render(); drawCount();
+}
 let offline = 'wait';
 function drawStatus() {
   const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -634,7 +682,7 @@ $('sndTest').onclick = async () => { // ホーン → 曲 → 走り去る音
 $('settings').addEventListener('close', stopDemo);
 $('openSettings').onclick = () => {
   drawSound();
-  drawPeople(); drawStatus(); drawTools(); drawAttBtn(); $('settings').showModal();
+  drawCount(); drawPeople(); drawStatus(); drawTools(); drawAttBtn(); $('settings').showModal();
   navigator.storage?.persist?.().catch(() => {}); // 端末に自動削除されにくくする
 };
 $('settings').addEventListener('close', () => { renderWho(); render(); });
