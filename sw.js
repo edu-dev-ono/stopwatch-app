@@ -1,6 +1,6 @@
 // アプリ本体（画面のプログラムとアイコン）だけを端末に保存し、オフラインで起動できるようにする。
 // 名前と写真はここでは扱わない。index.html を直したら VERSION の数字を増やす。
-const VERSION = 'stopwatch3-v7';
+const VERSION = 'stopwatch3-v8';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -15,6 +15,8 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // 紹介ページ（about/）はアプリとは別のページなので、ここでは扱わずにそのまま開く。
+  if (new URL(e.request.url).pathname.includes('/about/')) return;
   const key = e.request.mode === 'navigate' ? 'index.html' : e.request;
   e.respondWith(caches.open(VERSION)
     .then(c => c.match(key, {ignoreSearch: true}))
