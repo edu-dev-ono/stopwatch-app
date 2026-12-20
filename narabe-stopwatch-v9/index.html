@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部との通信をブラウザ側で禁止する設定。名前・写真はこの端末の外へ送れません -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ならべるタイマー">
+<meta name="theme-color" content="#d5dde4">
+<title>ならべるストップウォッチ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{
+  --case:#d5dde4; --panel:#f5f7f9; --ink:#17242f; --sub:#4b5d6b; --line:#b3c0ca;
+  --lcd:#c6d1bb; --seg:#18221b; --ghost:rgba(24,34,27,.06);
+  --go:#0b6b4b; --stop:#c4320a; --focus:#0b57d0;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--case);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{touch-action:manipulation;cursor:pointer;border:0}
+button:disabled{cursor:default}
+:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+
+#main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#lanes{--n:3;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;padding:12px;min-height:0}
+#lanes.many{gap:8px;padding:8px}
+#lanes.many .lane{padding:8px;gap:8px}
+.lane{background:var(--panel);border-radius:14px;padding:12px;display:grid;gap:10px;min-height:0;min-width:0;
+  grid-template-rows:minmax(0,1fr) auto auto auto}
+.who{background:none;padding:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;min-width:0;border-radius:8px}
+.name{font-size:clamp(16px,calc(9vw / var(--n)),36px);font-weight:700;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo{min-height:0;border-radius:8px;overflow:hidden;background:#e3e9ee;display:grid;place-items:center;position:relative;color:var(--sub)}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.photo span{font-size:15px;padding:8px}
+.lcd{background:var(--lcd);border-radius:8px;padding:clamp(10px,1.6vw,20px) clamp(8px,1.2vw,16px);box-shadow:inset 0 0 0 2px #9dab92}
+.lcd svg{display:block;width:100%;height:auto}
+.lcd path{fill:var(--ghost)} .lcd .on{fill:var(--seg)}
+.best{min-height:44px;background:none;border-radius:8px;font-size:clamp(14px,calc(5.7vw / var(--n)),21px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.best span{white-space:nowrap;display:inline-block}
+.best:disabled{color:inherit}
+.best.new{background:#ffd84a}
+.stop{height:clamp(64px,12vh,110px);border-radius:10px;font-size:clamp(18px,calc(8.4vw / var(--n)),32px);font-weight:700;background:var(--stop);color:#fff}
+.stop:disabled{background:#e3e9ee;color:var(--sub)}
+.lane.done .lcd{box-shadow:inset 0 0 0 4px var(--seg)}
+.lane.off .best,.lane.off .lcd,.lane.off .stop{visibility:hidden}
+.lane.hide{display:none}
+#lanes.rows2 .stop{height:clamp(56px,8vh,90px)}
+
+#bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;background:var(--ink);
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#bar button{height:84px;border-radius:10px;font-weight:700;font-size:20px;padding:0 24px;background:#33465a;color:#fff;white-space:nowrap}
+#bar #start{background:var(--go);font-size:clamp(22px,3vw,34px)}
+#bar button:disabled{background:#263746;color:#93a3b0}
+@media (max-width:600px){#bar{gap:6px}#bar button{height:64px;padding:0 10px;font-size:16px}#bar #start{font-size:18px}} /* スマホの縦向き */
+@media (max-height:500px){#bar button{height:56px}} /* スマホの横向き */
+
+dialog{border:0;color:inherit;background:var(--panel);padding:0}
+dialog::backdrop{background:rgba(23,36,47,.6)}
+#settings{width:100vw;height:100dvh;max-width:none;max-height:none}
+#settings[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:calc(12px + env(safe-area-inset-top)) 20px 12px;border-bottom:1px solid var(--line)}
+.head h2{font-size:22px}
+.btn{min-height:48px;padding:0 20px;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;white-space:nowrap}
+.scroll{overflow-y:auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.status{font-size:15px;line-height:1.7;color:var(--sub);margin-bottom:16px;max-width:60em}
+.status p.warn{color:#8c2406;font-weight:700}
+#people{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;list-style:none;padding:0}
+#people li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+.pick{padding:0;background:none;height:96px;width:96px;border-radius:8px;overflow:hidden}
+.pick .photo{height:100%;border-radius:8px}
+.pick .photo span{font-size:13px;line-height:1.4}
+.fields{display:grid;gap:6px;align-content:start;min-width:0}
+.fields label{font-size:14px;color:var(--sub)}
+.fields input{width:100%;height:44px;font-size:18px;border:1px solid #74838f;border-radius:8px;padding:0 10px;background:#fff;-webkit-user-select:text;user-select:text}
+.del{justify-self:start;min-height:36px;background:none;color:#8c2406;font-size:14px;padding:0;text-decoration:underline}
+
+#picker{margin:auto;width:min(860px,94vw);max-height:90dvh;border-radius:14px}
+#picker[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#picker .head{padding-top:12px}
+#choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;overflow-y:auto;padding:16px 20px 20px}
+.choice{background:#fff;border:2px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px;grid-template-rows:100px auto;min-width:0}
+.choice[aria-pressed=true]{border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
+.choice b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#settings .recs{justify-self:start;min-height:36px;background:none;padding:0;font-size:14px;text-decoration:underline}
+#rank{width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--ink);color:#fff;overflow:hidden}
+#rank[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#rank .head{border:0} #rank .head h2{font-size:28px}
+#rank .head .btn{background:#33465a}
+#board{position:relative;margin:4px 16px}
+#board p{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;text-align:center;line-height:1.8}
+.row{position:absolute;left:0;top:0;display:grid;grid-template-rows:100%;grid-template-columns:calc(var(--h)*.95) calc(var(--h)*.95) minmax(0,1fr) auto calc(var(--h)*2.5);
+  align-items:center;gap:10px;padding:0 12px 0 0;background:var(--panel);color:var(--ink);border-radius:10px;overflow:hidden;text-align:left;will-change:transform}
+.row .no{height:100%;display:grid;place-items:center;background:#b9c6d1;font-size:calc(var(--h)*.5);font-weight:800;font-variant-numeric:tabular-nums}
+.row[data-r="1"] .no{background:#ffc91f}.row[data-r="2"] .no{background:#dfe6ec}.row[data-r="3"] .no{background:#e39a5c}
+.row .photo{height:calc(100% - 10px);border-radius:6px}
+.row .photo span{display:none}
+.row .nm{font-size:max(15px,calc(var(--h)*.36));font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tag{font-size:max(12px,calc(var(--h)*.25));font-weight:700;white-space:nowrap;opacity:0;transition:opacity .3s}
+.row .tag.on{opacity:1}.row .tag.up{color:#0b6b4b}.row .tag.down{color:var(--sub)}
+.row .lcd{padding:calc(var(--h)*.1) 8px;border-radius:6px}
+.row .none{font-size:max(12px,calc(var(--h)*.24));color:var(--sub);text-align:center}
+.row.hot{background:#ffe88a}
+.row.up{box-shadow:0 0 0 4px #ffc91f,0 14px 34px rgba(0,0,0,.55)}
+#rankBar{padding:10px 16px calc(14px + env(safe-area-inset-bottom));text-align:center}
+#rankBar{display:grid;grid-template-columns:repeat(2,minmax(0,440px));justify-content:center;gap:16px}
+#rankBar button{min-height:72px;border-radius:10px;background:#ffc91f;color:var(--ink);font-size:clamp(19px,2.3vw,26px);font-weight:800}
+#rankBar button:disabled{background:#33465a;color:#a9b8c4}
+
+#recs{margin:auto;width:min(560px,94vw);max-height:90dvh;border-radius:14px}
+#recs[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#recs .head{padding-top:12px}
+#recs h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recs ul{list-style:none;padding:0}
+#recs li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;border-bottom:1px solid var(--line);min-height:56px;font-size:15px}
+#recs li b{font-size:22px;font-variant-numeric:tabular-nums}
+#recs li.top{background:#ffe88a;margin:0 -10px;padding:0 10px}
+#recs .del{min-height:44px;min-width:64px}
+#recs .all{margin-top:16px}
+#att{margin:auto;width:min(1000px,94vw);max-height:92dvh;border-radius:14px}
+#att[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#att .head{padding-top:12px} .note{font-size:15px;line-height:1.7;color:var(--sub);margin-bottom:12px}
+#attList{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;margin-bottom:16px}
+.att{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:60px;padding:5px 12px 5px 5px;background:#fff;border:2px solid var(--go);border-radius:10px;text-align:left}
+.att .photo{height:48px}.att .photo span{display:none}
+.att b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att i{font-style:normal;font-weight:700;font-size:15px;color:var(--go)}
+.att[aria-pressed=false]{background:#e3e9ee;border-color:var(--line);color:var(--sub)}
+.att[aria-pressed=false] i{color:#8c2406}.att[aria-pressed=false] .photo{opacity:.4}
+#tools,#sounds,#links{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+#links{align-items:center}
+.btn.link{display:inline-flex;align-items:center;text-decoration:none;background:#0c6b4d}
+.linknote{font-size:14px;color:var(--sub)}
+#count{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px}
+#count b{font-size:17px;margin-right:6px}
+#count button{min-width:64px;min-height:52px;border-radius:10px;background:#e3e9ee;font-size:20px;font-weight:800;border:2px solid var(--line)}
+#count button[aria-pressed=true]{background:var(--go);border-color:var(--go);color:#fff}
+#count button:disabled{opacity:.45}
+#count small{font-size:14px;color:var(--sub);flex-basis:100%}
+.btn.danger{background:#a82a08}
+.btn:disabled{background:#d3dbe1;color:#5d6b76}
+#all{margin:auto;width:min(720px,94vw);height:min(90dvh,900px);border-radius:14px}
+#all[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#all .head{padding-top:12px}
+#allList{overflow-y:auto;padding:0 20px;-webkit-overflow-scrolling:touch}
+#allList>p{padding:24px 0}
+#allList label{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:14px;align-items:center;min-height:58px;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
+#allList label:has(:checked){background:#fde3da}
+#allList input{width:28px;height:28px;accent-color:#a82a08}
+#allList .nm{font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#allList b{font-size:21px;font-variant-numeric:tabular-nums}
+#allBar{display:flex;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--line)}
+#ask{margin:auto;width:min(480px,92vw);border-radius:14px;padding:24px}
+#ask p{font-size:18px;line-height:1.7;white-space:pre-line;margin-bottom:20px}
+#ask div{display:flex;justify-content:flex-end;gap:12px}
+#toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));pointer-events:none;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:14px 20px;font-size:17px;max-width:90vw}
+</style>
+</head>
+<body>
+<main id="main">
+  <div id="lanes"></div>
+  <div id="bar">
+    <button id="reset">リセット</button>
+    <button id="start">同時スタート</button>
+    <button id="openRank">順位</button>
+    <button id="openSettings">設定</button>
+  </div>
+</main>
+
+<dialog id="settings" aria-labelledby="st">
+  <div class="head"><h2 id="st">設定</h2><button class="btn" data-close>完了</button></div>
+  <div class="scroll">
+    <div class="status" id="status"></div>
+    <div id="count" role="group" aria-labelledby="countT"><b id="countT">ストップウォッチの数</b></div>
+    <div id="tools"><button class="btn" id="openAtt"></button><button class="btn" id="openAll">記録を選んで消す</button><button class="btn danger" id="wipe">記録をすべて消す</button></div>
+    <div id="sounds"><button class="btn" id="fxToggle"></button><button class="btn" id="bgmToggle"></button><button class="btn" id="sndTest">音を試す</button></div>
+    <div id="links"><a class="btn link" href="./about/" target="_blank" rel="noopener">紹介ページ</a><a class="btn link" href="./manual/" target="_blank" rel="noopener">使い方マニュアル</a><span class="linknote">ネットにつながっているときに開けます。</span></div>
+    <ul id="people"></ul>
+  </div>
+</dialog>
+
+<dialog id="picker" aria-labelledby="pt">
+  <div class="head"><h2 id="pt"></h2><button class="btn" data-close>閉じる</button></div>
+  <div id="choices"></div>
+</dialog>
+<dialog id="rank" aria-labelledby="rt">
+  <div class="head"><h2 id="rt">ベストタイム順位</h2><button class="btn" data-close>もどる</button></div>
+  <div id="board"></div>
+  <div id="rankBar"><button id="reveal"></button><button id="swap">順位を入れ替える</button></div>
+</dialog>
+
+<dialog id="recs" aria-labelledby="ct">
+  <div class="head"><h2 id="ct"></h2><button class="btn" data-close>閉じる</button></div>
+  <div class="scroll" id="recList"></div>
+</dialog>
+<dialog id="att" aria-labelledby="att-t">
+  <div class="head"><h2 id="att-t"></h2><button class="btn" data-close>完了</button></div>
+  <div class="scroll"><p class="note">タップするたびに、出席と欠席が切り替わります。欠席の人は、順位と「表示する人」の一覧に出ません。名前・写真・記録は消えません。</p>
+    <div id="attList"></div><button class="btn" id="attAll">全員を出席にする</button></div>
+</dialog>
+
+<dialog id="all" aria-labelledby="at">
+  <div class="head"><h2 id="at"></h2><button class="btn" data-close>閉じる</button></div>
+  <div id="allList"></div>
+  <div id="allBar"><button class="btn" id="selAll"></button><button class="btn danger" id="delSel"></button></div>
+</dialog>
+
+<dialog id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div><button class="btn" id="askNo" autofocus>やめる</button><button class="btn danger" id="askYes">消す</button></div>
+</dialog>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const APP = 9, COUNT = 30, MAX = 6, MIN = 2; // MAX: 並べられるストップウォッチの最大数
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/* ---------- 名前・写真: この端末の IndexedDB にだけ保存 ---------- */
+const people = Array.from({length: COUNT}, (_, i) => ({no: i + 1, name: '', url: ''}));
+const label = p => p.name.trim() || p.no + '番';
+let dbp;
+const db = () => dbp ||= new Promise((ok, ng) => {
+  const r = indexedDB.open('stopwatch3', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+});
+async function store(mode, fn) {
+  const d = await db();
+  return new Promise((ok, ng) => {
+    const t = d.transaction('kv', mode), r = fn(t.objectStore('kv'));
+    t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => ng(t.error);
+  });
+}
+async function save(key, value) {
+  try { await store('readwrite', s => value == null ? s.delete(key) : s.put(value, key)); return true; }
+  catch (e) { console.error(e); toast('保存できませんでした。iPadの空き容量を確認してください。'); return false; }
+}
+function setUrl(p, buf) {
+  if (p.url) URL.revokeObjectURL(p.url);
+  p.url = buf ? URL.createObjectURL(new Blob([buf], {type: 'image/jpeg'})) : '';
+}
+async function loadPeople() {
+  await Promise.all(people.map(async p => {
+    p.name = await store('readonly', s => s.get('name-' + p.no)) || '';
+    setUrl(p, await store('readonly', s => s.get('photo-' + p.no)));
+  }));
+}
+/* ---------- 記録: 1回の計測ごとに1件。これも端末の中だけに保存 ---------- */
+const recs = new Map(); // 'rec-番号-開始時刻' -> {no, cs: 100分の1秒, at: 止めた時刻}
+let board = {prev: {}, cur: {}}; // 順位画面で前回・今回発表したベスト
+const recKey = l => `rec-${l.who}-${l.start}`;
+const listOf = no => [...recs].filter(([, r]) => r.no === no).sort((a, b) => b[1].at - a[1].at);
+const bestOf = (no, skip) => { const a = listOf(no).filter(([k]) => k !== skip).map(([, r]) => r.cs); return a.length ? Math.min(...a) : null; };
+const two = n => String(n).padStart(2, '0');
+const fmt = cs => `${two(Math.floor(cs / 6000))}:${two(Math.floor(cs / 100) % 60)}.${two(cs % 100)}`;
+function addRecord(l) {
+  const r = {no: l.who, cs: Math.floor(Math.max(0, l.end - l.start) / 10), at: l.end};
+  recs.set(recKey(l), r); save(recKey(l), r);
+}
+let absent = new Set(); // 欠席の人の番号。順位と選択画面に出さない
+const member = p => !!(p.name.trim() || p.url || bestOf(p.no) != null);
+const present = p => member(p) && !absent.has(p.no);
+function dropAbsent() { // 計測していない時だけ、欠席の人をメイン画面から外す
+  if (anyTime()) return; let c = false;
+  for (const l of lanes) if (absent.has(l.who)) { l.who = 0; c = true; }
+  if (c) { keep(); renderWho(); }
+}
+async function loadRecords() {
+  absent = new Set(await store('readonly', s => s.get('absent')) || []);
+  const range = IDBKeyRange.bound('rec-', 'rec-\uffff');
+  const [ks, vs, b] = await Promise.all([store('readonly', s => s.getAllKeys(range)), store('readonly', s => s.getAll(range)), store('readonly', s => s.get('board'))]);
+  ks.forEach((k, i) => recs.set(k, vs[i])); if (b) board = b;
+}
+// 写真は長辺1200pxに縮小して保存（位置情報などの付帯情報もここで消える）
+async function shrink(file) {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = el('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+    return await b.arrayBuffer();
+  } finally { URL.revokeObjectURL(src); }
+}
+function photoBox(p, empty) {
+  const box = el('div', 'photo');
+  if (p && p.url) { const i = el('img'); i.src = p.url; i.alt = ''; i.draggable = false; box.append(i); }
+  else box.append(el('span', '', empty));
+  return box;
+}
+
+/* ---------- 計測の状態（途中でアプリが閉じても復元できるよう記録） ---------- */
+// lane: {who: 番号 or 0(使わない), start: 開始時刻, end: 停止時刻}
+// 並べる数（2〜6）。localStorage の 'count'。前の版から更新したときは3のまま
+let N = 3;
+try { const c = +localStorage.getItem('count'); if (c >= MIN && c <= MAX) N = c; } catch {}
+let slots = Array.from({length: MAX}, (_, i) => ({who: i + 1, start: 0, end: 0})); // 6つ分。表示するのは先頭のN個
+try {
+  const s = JSON.parse(localStorage.getItem('lanes'));
+  if (Array.isArray(s)) s.slice(0, MAX).forEach((l, i) => { slots[i] = {who: +l.who || 0, start: +l.start || 0, end: +l.end || 0}; });
+  // 前の版は3つ分だけ保存していた。増えた枠に同じ人が重ならないようにする
+  slots.forEach((l, i) => { if (l.who && slots.slice(0, i).some(o => o.who === l.who)) l.who = 0; });
+} catch {}
+let lanes = slots.slice(0, N);
+const keep = () => { try { localStorage.setItem('lanes', JSON.stringify(slots)); } catch {} };
+const running = l => l.start > 0 && !l.end;
+const anyRunning = () => lanes.some(running);
+const anyTime = () => lanes.some(l => l.start);
+
+/* ---------- 音の合成（音声ファイルは使わない。すべてオリジナル） ---------- */
+const Synth = (() => {
+// すべてその場で合成する効果音と曲。k = 作業用の道具箱
+function kit(c, master = .72) {
+  const out = c.createGain(); out.gain.value = master;
+  const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .12; lim.knee.value = 4;
+  out.connect(lim); lim.connect(c.destination);
+  const sr = c.sampleRate, nb = c.createBuffer(1, sr * 3, sr), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const ir = c.createBuffer(2, sr * 1.8, sr); for (let ch = 0; ch < 2; ch++) { const x = ir.getChannelData(ch); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.2); }
+  const rev = c.createConvolver(); rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .5; rev.connect(rg); rg.connect(out);
+  const k = {c, out, rev};
+  k.bus = (gain, pan = 0, send = 0) => { const g = c.createGain(); g.gain.value = gain; const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); if (send) { const s = c.createGain(); s.gain.value = send; p.connect(s); s.connect(rev); } return g; };
+  k.env = (t, a, hold, r, v, to) => { const g = c.createGain(), p = g.gain; p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + a); p.setValueAtTime(v, t + a + hold); p.setTargetAtTime(0, t + a + hold, r / 4); g.connect(to); return g; };
+  k.osc = (type, f, t, dur, to, det = 0) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.connect(to); o.start(t); o.stop(t + dur); return o; };
+  k.noise = (t, dur, to, type, f, q = .7) => { const n = c.createBufferSource(); n.buffer = nb; n.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.setValueAtTime(f, t); b.Q.value = q; n.connect(b); b.connect(to); n.start(t, Math.random() * 2); n.stop(t + dur); return b; };
+  k.lp = (f, q, to, type = 'lowpass') => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+  return k;
+}
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+
+/* ---- スタート: フォーン ---- */
+function sStart(k, t) {
+  const b = k.bus(1.9, 0, .35), e = k.env(t, .03, .75, .7, .5, b), f = k.lp(900, 1, e);
+  f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(3600, t + .16); f.frequency.setTargetAtTime(1500, t + .7, .25);
+  for (const [n, v] of [[349.2, 1], [440, .9], [174.6, .7]]) for (const d of [-6, 5]) {
+    const g = k.c.createGain(); g.gain.value = .33 * v; g.connect(f);
+    const o = k.osc('sawtooth', n * .94, t, 1.9, g, d); o.frequency.exponentialRampToValueAtTime(n, t + .07);
+  }
+}
+
+/* ---- ストップ: F1カーが左から右へ走り去る（ドップラー効果を計算） ---- */
+function sPass(k, t) {
+  const V = 78, C = 340, H = 7, T0 = .5, D = 2.5, N = 160;
+  const fr = new Float32Array(N), am = new Float32Array(N), pan = new Float32Array(N), cut = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const s = i / (N - 1) * D, x = V * (s - T0), d = Math.hypot(x, H);
+    const shift = s < 1.15 ? 1 + s * .05 : .86 + (s - 1.15) * .06;        // 走り去りながら1回シフトアップ
+    fr[i] = shift / (1 + V * x / d / C);
+    am[i] = Math.pow(H / d, .62) * Math.min(1, s / .03) * Math.min(1, (D - s) / .6);
+    if (s > 1.12 && s < 1.17) am[i] *= .25;
+    pan[i] = Math.max(-.95, Math.min(.95, x / 26)); cut[i] = 1100 + 7000 * Math.pow(H / d, .7);
+  }
+  const p = k.c.createStereoPanner(), g = k.c.createGain(), f = k.lp(3000, .6, g); p.pan.setValueCurveAtTime(pan, t, D); g.gain.setValueAtTime(0, t); g.gain.setValueCurveAtTime(am, t, D);
+  f.frequency.setValueCurveAtTime(cut, t, D); g.connect(p); p.connect(k.out); const s = k.c.createGain(); s.gain.value = .22; p.connect(s); s.connect(k.rev);
+  const ws = k.c.createWaveShaper(), cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) cv[i] = Math.tanh((i / 511.5 - 1) * 3.2); ws.curve = cv;
+  const wg = k.c.createGain(); wg.gain.value = .8; ws.connect(wg); wg.connect(f);
+  for (const [m, v, ty] of [[1, .5, 'sawtooth'], [.5, .4, 'sawtooth'], [1.5, .2, 'square'], [2.01, .22, 'sawtooth'], [.25, .16, 'square']]) {
+    const q = k.c.createGain(); q.gain.value = v; q.connect(ws); const o = k.osc(ty, 430 * m, t, D, q); o.frequency.setValueCurveAtTime(fr.map(x => x * 430 * m), t, D);
+  }
+  const ng = k.c.createGain(); ng.gain.value = .65; ng.connect(f); k.noise(t, D, ng, 'bandpass', 1900, .5);
+}
+
+/* ---- 打楽器 ---- */
+const kick = (k, t, b, v = 1) => { const o = k.osc('sine', 150, t, .3, k.env(t, .002, .05, .2, v, b)); o.frequency.exponentialRampToValueAtTime(48, t + .09); k.noise(t, .02, k.env(t, .001, .004, .01, v * .4, b), 'highpass', 2500); };
+const snare = (k, t, b, v = 1) => { k.noise(t, .3, k.env(t, .001, .03, .17, v * .75, b), 'highpass', 1500); const o = k.osc('triangle', 260, t, .15, k.env(t, .001, .02, .1, v * .6, b)); o.frequency.exponentialRampToValueAtTime(175, t + .06); };
+const hat = (k, t, b, v, open) => k.noise(t, .3, k.env(t, .001, open ? .06 : .008, open ? .16 : .04, v, b), 'highpass', 8000);
+const crash = (k, t, b, v) => k.noise(t, 2.4, k.env(t, .002, .05, 1.9, v, b), 'highpass', 4200);
+const tom = (k, t, b, f, v) => { const o = k.osc('sine', f * 1.6, t, .6, k.env(t, .002, .05, .4, v, b)); o.frequency.exponentialRampToValueAtTime(f, t + .08); k.noise(t, .06, k.env(t, .001, .01, .04, v * .35, b), 'lowpass', 1800); };
+
+/* ---- 計測中の曲（オリジナル）: 168BPM・16小節でくり返し ---- */
+const BPM = 168, ST = 60 / BPM / 2, BARS = 16, LOOP = BARS * 8 * ST;
+const CH = { Am: [45, [57, 60, 64]], F: [41, [57, 60, 65]], C: [48, [55, 60, 64]], G: [43, [55, 59, 62]], Dm: [50, [57, 62, 65]], E: [40, [56, 59, 64]], Em: [40, [55, 59, 64]] };
+const PROG = 'Am F C G Am F Dm E F G Em Am F G Am E'.split(' ');
+const MEL = [[0,1,69],[1,1,72],[2,3,76],[5,1,74],[6,2,72],[8,3,69],[11,1,72],[12,3,77],[15,1,76],[16,3,79],[19,2,76],[21,1,72],[22,1,74],[23,1,76],[24,4,74],[28,2,71],[30,2,67],
+  [32,1,69],[33,1,71],[34,1,72],[35,1,76],[36,4,81],[40,1,79],[41,2,77],[43,3,72],[46,2,77],[48,1,76],[49,1,77],[50,1,76],[51,2,74],[53,3,69],[56,2,71],[58,2,76],[60,2,80],[62,2,83],
+  [64,3,84],[67,3,81],[70,2,84],[72,3,86],[75,3,83],[78,2,79],[80,3,83],[83,1,79],[84,4,76],[88,1,81],[89,1,83],[90,1,84],[91,1,86],[92,4,88],
+  [96,3,89],[99,3,88],[102,2,84],[104,4,86],[108,2,83],[110,2,86],[112,6,88],[118,1,86],[119,1,84],[120,3,83],[123,3,80],[126,2,76]];
+function sMusic(k, t0, loops = 1) {
+  const dr = k.bus(.62, 0, .06), hh = k.bus(.3, .25), ba = k.bus(.5), gl = k.bus(.2, -.45, .15), gr = k.bus(.2, .45, .15), ar = k.bus(.12, .3, .3), le = k.bus(.34, 0, .3);
+  const dl = k.c.createDelay(1), fb = k.c.createGain(), dg = k.c.createGain(); dl.delayTime.value = ST * 3; fb.gain.value = .3; dg.gain.value = .28; le.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(dg); dg.connect(k.out);
+  for (let L = 0; L < loops; L++) {
+    const T = s => t0 + L * LOOP + s * ST; crash(k, T(0), dr, .4); crash(k, T(64), dr, .4);
+    for (let bar = 0; bar < BARS; bar++) {
+      const [root, tri] = CH[PROG[bar]], b = bar * 8, up = bar >= 8, last = bar % 8 === 7;
+      for (const s of (up ? [0, 2.5, 4, 5] : [0, 3, 4])) kick(k, T(b + s), dr, .95);
+      for (const s of (last ? [2, 5, 5.5] : [2, 6])) snare(k, T(b + s), dr, .8);
+      if (last) [[6, 190], [6.5, 190], [7, 140], [7.5, 105]].forEach(([s, f]) => tom(k, T(b + s), dr, f, .8));
+      for (let s = 0; s < 8; s += up ? 1 : .5) hat(k, T(b + s), hh, s % 1 ? .25 : s % 2 ? .75 : .5, up && s % 2 === 1);
+      for (let s = 0; s < 8; s++) { const n = root - 12 + ([3, 6].includes(s) ? 12 : s === 7 ? 7 : 0), t = T(b + s), f = k.lp(1400, 3, k.env(t, .004, ST * .6, .07, .55, ba)); f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(420, t + ST * .9); k.osc('sawtooth', hz(n + 12), t, ST * 1.3, f); k.osc('sine', hz(n), t, ST * 1.3, k.env(t, .004, ST * .6, .07, .5, ba)); }
+      for (const [s, l] of (up ? [[0, 2.6], [3, 2.6], [6, 1.7]] : [[0, .7], [1.5, .6], [3, 1.6], [5, .6], [6.5, 1]])) [gl, gr].forEach((g, side) => {
+        const t = T(b + s), e = k.env(t, .006, l * ST, .12, .42, g), f = k.lp(2400, 1, e); f.frequency.setValueAtTime(3600, t); f.frequency.setTargetAtTime(1500, t, .12);
+        tri.forEach(n => k.osc('sawtooth', hz(n), t, l * ST + .3, f, side ? 9 : -9));
+      });
+      for (let s = 0; s < 16; s++) { const n = [...tri, tri[0] + 12][[0, 1, 2, 3, 2, 1, 2, 3][s % 8]] + 12, t = T(b + s / 2); k.osc('square', hz(n), t, .2, k.lp(3200, 1, k.env(t, .003, .03, .12, .4, ar))); }
+    }
+    for (const [s, l, n] of MEL) {
+      const t = T(s), d = l * ST, e = k.env(t, .012, d * .86, .1, .42, le), f = k.lp(3000, 1.5, e), end = d + .25; f.frequency.setValueAtTime(2000, t); f.frequency.linearRampToValueAtTime(4600, t + .07); f.frequency.setTargetAtTime(3000, t + .1, .2);
+      const lfo = k.osc('sine', 5.8, t, end, k.c.createGain()), dep = k.c.createGain(); dep.gain.setValueAtTime(0, t); dep.gain.setValueAtTime(0, t + Math.min(.2, d)); dep.gain.linearRampToValueAtTime(d > .3 ? 22 : 0, t + Math.max(.3, d)); lfo.connect(dep);
+      for (const [ty, det, v] of [['sawtooth', -7, .5], ['sawtooth', 7, .5], ['square', 0, .3]]) { const g = k.c.createGain(); g.gain.value = v; g.connect(f); const o = k.osc(ty, hz(n) * .975, t, end, g, det); o.frequency.exponentialRampToValueAtTime(hz(n), t + .035); dep.connect(o.detune); }
+    }
+  }
+}
+
+/* ---- 発表の音 ---- */
+function boom(k, t, v = 1) { const b = k.bus(.9 * v, 0, .5), o = k.osc('sine', 120, t, 1.6, k.env(t, .003, .12, 1.2, .9, b)); o.frequency.exponentialRampToValueAtTime(38, t + .25); tom(k, t, b, 80, .9); k.noise(t, .5, k.env(t, .002, .03, .35, .5, b), 'lowpass', 900); }
+function brass(k, t, notes, len, v) { const b = k.bus(v, 0, .5), e = k.env(t, .03, len, .9, .4, b), f = k.lp(900, .8, e); f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(4200, t + .12); f.frequency.setTargetAtTime(1800, t + .25, .4); notes.forEach(n => [-8, 0, 8].forEach(d => k.osc('sawtooth', hz(n), t, len + 1.4, f, d))); }
+function sUpdate(k, t) { // 記録更新: デ・デン！ + きらめき
+  boom(k, t, .6); boom(k, t + .2, 1); brass(k, t, [38, 50, 57], .06, .2); brass(k, t + .2, [38, 50, 57, 62, 65], .45, .3);
+  const b = k.bus(.25, 0, .6); [86, 89, 93, 98].forEach((n, i) => k.osc('triangle', hz(n), t + .42 + i * .06, .7, k.env(t + .42 + i * .06, .002, .03, .5, .4, b)));
+}
+function sReveal(k, t, dur) { // 並べ替え中の緊張 → 「ジャーン！」。dur = 枠が動いている秒数
+  const b = k.bus(.5, 0, .4), n = Math.ceil(dur / .42);
+  const g = k.c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .25); g.gain.linearRampToValueAtTime(.34, t + dur - .12); g.gain.linearRampToValueAtTime(0, t + dur - .05); const f = k.lp(300, 2, g); f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(2600, t + dur); g.connect(b);
+  [38, 45, 50, 51].forEach((m, i) => [-10, 10].forEach(d => { const o = k.osc('sawtooth', hz(m), t, dur, f, d); if (i > 1) o.frequency.exponentialRampToValueAtTime(hz(m + 5), t + dur); }));
+  for (let i = 0; i < n; i++) { const s = t + i * dur / n; tom(k, s, b, 62, .9); tom(k, s + .14, b, 55, .55); }
+  for (let s = 0; s < dur - .1; s += .048) { const v = .08 + .5 * (s / dur) ** 1.6; k.noise(t + s, .09, k.env(t + s, .002, .012, .06, v, b), 'bandpass', 1900, .6); }
+  const z = k.c.createGain(); z.gain.setValueAtTime(.0001, t); z.gain.exponentialRampToValueAtTime(.35, t + dur - .06); z.gain.linearRampToValueAtTime(0, t + dur - .03); z.connect(b); const nf = k.noise(t, dur, z, 'bandpass', 500, 1.2); nf.frequency.exponentialRampToValueAtTime(7000, t + dur);
+  const e = t + dur; boom(k, e, 1.1); crash(k, e, k.bus(.5, 0, .4), .6); brass(k, e, [38, 50, 57, 62, 66, 69, 74], 1.5, .3);
+  const c = k.bus(.22, 0, .6); [74, 78, 81, 86, 90, 93].forEach((m, i) => k.osc('triangle', hz(m), e + .1 + i * .05, 1, k.env(e + .1 + i * .05, .002, .04, .8, .35, c)));
+}
+return {kit, sStart, sPass, sMusic, sUpdate, sReveal, LOOP};
+})();
+
+/* ---------- 音の再生。失敗しても計測は止めない ---------- */
+const RATE = 44100, HORN = 1.1; // HORN: スタート音から曲が始まるまでの秒数
+const getOn = k => { try { return localStorage.getItem(k) !== 'off'; } catch { return true; } };
+const setOn = (k, v) => { try { localStorage.setItem(k, v ? 'on' : 'off'); } catch {} };
+let fxOn = getOn('fx'), bgmOn = getOn('bgm');
+let ac = null, out = null, bgm = null, reveal = null, waiting = [];
+const bufs = {}, making = {};
+// 音は先に作って貯めておく。計測中は作業を始めない（ボタンの反応を優先）
+async function idle() { while (anyRunning()) await new Promise(r => setTimeout(r, 500)); }
+function make(name, sec, draw) {
+  return making[name] ||= (async () => {
+    await idle();
+    const c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil(sec * RATE), RATE);
+    draw(Synth.kit(c)); bufs[name] = await c.startRendering(); return bufs[name];
+  })().catch(e => { console.warn(e); delete making[name]; return null; });
+}
+async function makeMusic() {
+  const raw = await make('musicRaw', Synth.LOOP + 2, k => Synth.sMusic(k, 0, 1)); if (!raw || bufs.music) return;
+  // 余韻を頭に重ねて、つなぎ目なくくり返せる1周分にする
+  const n = Math.round(Synth.LOOP * RATE), b = new AudioBuffer({length: n, numberOfChannels: 2, sampleRate: RATE});
+  for (let ch = 0; ch < 2; ch++) { const a = raw.getChannelData(ch), d = b.getChannelData(ch); d.set(a.subarray(0, n)); for (let i = n; i < a.length; i++) d[i - n] += a[i]; }
+  bufs.music = b; delete bufs.musicRaw;
+}
+const swapSec = n => (MOVE + Math.max(0, n - 1) * stepOf(n)) / 1000;
+const makeReveal = n => make('reveal' + n, swapSec(n) + 3.2, k => Synth.sReveal(k, 0, swapSec(n)));
+async function prepareSounds() {
+  if (fxOn) { await make('start', 2.4, k => Synth.sStart(k, 0)); await make('stop', 2.8, k => Synth.sPass(k, 0)); await make('update', 2.6, k => Synth.sUpdate(k, 0)); await makeReveal(standing(board.cur).length || 1); }
+  if (bgmOn) await makeMusic();
+}
+function context() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    out = ac.createDynamicsCompressor(); out.threshold.value = -6; out.ratio.value = 10; out.attack.value = .003; out.release.value = .15; out.connect(ac.destination);
+  }
+  return ac;
+}
+function playBuf(name, {vol = 1, loop = false, delay = 0, late = 0} = {}) {
+  const b = bufs[name]; if (!b) return null;
+  const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = b; n.loop = loop; g.gain.value = vol; n.connect(g); g.connect(out); n.start(ac.currentTime + delay, late);
+  n.onended = () => g.disconnect(); return {n, g};
+}
+function fade(x, sec) { if (!x) return; try { x.g.gain.setTargetAtTime(0, ac.currentTime, sec / 4); x.n.stop(ac.currentTime + sec * 1.5); } catch (e) { console.warn(e); } }
+// iPadでは指を離した時に初めて音の許可が下りるので、それまで待つ。遅れすぎた音は鳴らさない
+function audio(fn) {
+  try { if (context().state === 'running') fn(); else { waiting.push({fn, at: Date.now()}); wakeAudio(); } } catch (e) { console.warn(e); }
+}
+function wakeAudio() {
+  if (!fxOn && !bgmOn) return;
+  try {
+    if (context().state === 'running') return;
+    ac.resume().then(() => { const w = waiting; waiting = []; w.forEach(x => { if (Date.now() - x.at < 600) { try { x.fn(); } catch (e) { console.warn(e); } } }); }).catch(() => {});
+  } catch (e) { console.warn(e); }
+}
+['touchend', 'pointerup', 'click', 'keydown'].forEach(t => document.addEventListener(t, wakeAudio, {capture: true, passive: true}));
+const fx = name => { if (fxOn) audio(() => playBuf(name)); };
+function startMusic(still) { // still: まだ曲が必要かを確かめる関数
+  if (!bgmOn) return; stopMusic(.1);
+  audio(() => { if (still()) bgm = playBuf('music', {vol: .6, loop: true, delay: fxOn ? HORN : 0}); });
+}
+function stopMusic(sec = 1.2) { const b = bgm; bgm = null; fade(b, sec); }
+function stopReveal() { const b = reveal; reveal = null; fade(b, .15); }
+
+/* ---------- 7セグメントのデジタル数字 ---------- */
+const W = 56, H = 100, T = 12, G = 1.2;
+const hz = y => `M${T/2+G} ${y}L${T+G} ${y-T/2}H${W-T-G}L${W-T/2-G} ${y}L${W-T-G} ${y+T/2}H${T+G}Z`;
+const vt = (x, a, b) => `M${x} ${a+G}L${x+T/2} ${a+T/2+G}V${b-T/2-G}L${x} ${b-G}L${x-T/2} ${b-T/2-G}V${a+T/2+G}Z`;
+const SEG = [hz(T/2), vt(W-T/2, T/2, H/2), vt(W-T/2, H/2, H-T/2), hz(H-T/2), vt(T/2, H/2, H-T/2), vt(T/2, T/2, H/2), hz(H/2)];
+const ON = ['012345', '12', '01346', '01236', '1256', '02356', '023456', '0125', '0123456', '012356'];
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+class Display {
+  constructor(box) { this.svg = sv('svg', {role: 'img'}); box.append(this.svg); this.shape = ''; }
+  build(shape) {
+    this.shape = shape; this.digits = []; this.svg.replaceChildren();
+    const root = sv('g', {transform: 'translate(9 0) skewX(-5)'}); this.svg.append(root);
+    let x = 0, k = 1;
+    for (const c of shape) {
+      const g = sv('g', {transform: `translate(${x} ${H * (1 - k)}) scale(${k})`}); root.append(g);
+      if (c === 'd') { const ps = SEG.map(d => g.appendChild(sv('path', {d}))); this.digits.push({ps, v: ''}); x += (W + 10) * k; }
+      else if (c === ':') { g.append(sv('path', {d: 'M3 26h12v12h-12zM3 62h12v12h-12z', class: 'on'})); x += 28; }
+      else { g.append(sv('path', {d: `M0 ${H-12}h12v12h-12z`, class: 'on'})); x += 20; k = .7; }
+    }
+    this.svg.setAttribute('viewBox', `0 0 ${x + 4} ${H}`);
+  }
+  show(ms) {
+    const cs = Math.floor(Math.max(0, ms) / 10), p = n => String(n).padStart(2, '0');
+    const text = `${p(Math.floor(cs / 6000))}:${p(Math.floor(cs / 100) % 60)}.${p(cs % 100)}`;
+    if (text === this.text) return; this.text = text;
+    const shape = text.replace(/\d/g, 'd'); if (shape !== this.shape) this.build(shape);
+    [...text.replace(/\D/g, '')].forEach((n, i) => {
+      const d = this.digits[i]; if (d.v === n) return; d.v = n;
+      d.ps.forEach((e, s) => e.setAttribute('class', ON[n].includes(s) ? 'on' : ''));
+    });
+  }
+}
+
+/* ---------- メイン画面 ---------- */
+// 指が触れた瞬間に反応させる（離した時ではなく）。キーボード操作にも対応
+function press(b, fn) {
+  b.addEventListener('pointerdown', e => { if (e.button === 0 && !b.disabled) fn(); });
+  b.addEventListener('click', e => { if (e.detail === 0 && !b.disabled) fn(); });
+}
+const views = slots.map((_, i) => {
+  const root = el('section', 'lane'), who = el('button', 'who'), lcd = el('div', 'lcd'), best = el('button', 'best'), stop = el('button', 'stop');
+  root.append(who, lcd, best, stop); $('lanes').append(root);
+  who.onclick = () => anyTime() ? toast('表示する人は、リセットしてから変えられます。') : openPicker(i);
+  press(stop, () => { const l = lanes[i]; if (!running(l)) return; l.end = Date.now(); addRecord(l); keep(); render(); fx('stop'); if (!anyRunning()) stopMusic(); });
+  best.onclick = () => openRecs(lanes[i].who);
+  return {root, who, best, stop, disp: new Display(lcd)};
+});
+// 並べる数と画面の向きから、列の数を決める。縦向きで4つ以上なら2段にする
+function layout() {
+  const tall = innerHeight > innerWidth, rows = tall && N >= 4 ? 2 : 1, cols = Math.ceil(N / rows), L = $('lanes');
+  L.style.setProperty('--n', cols); L.classList.toggle('many', cols >= 5); L.classList.toggle('rows2', rows === 2);
+  views.forEach((v, i) => v.root.classList.toggle('hide', i >= N));
+}
+addEventListener('resize', layout);
+function renderWho() {
+  lanes.forEach((_, i) => { const v = views[i];
+    const p = people[lanes[i].who - 1];
+    v.who.replaceChildren(el('div', 'name', p ? label(p) : '使わない'), photoBox(p, p ? '写真なし（タップして人を選ぶ）' : 'タップして人を選ぶ'));
+    v.who.setAttribute('aria-label', (p ? label(p) : '使わない') + '。タップして人を選ぶ');
+  });
+}
+function tick() { const now = Date.now(); lanes.forEach((l, i) => { const v = views[i]; v.disp.show(l.start ? (l.end || now) - l.start : 0); }); }
+let raf = 0;
+function loop() { tick(); raf = anyRunning() ? requestAnimationFrame(loop) : 0; }
+function render() {
+  const run = anyRunning(); layout();
+  lanes.forEach((l, i) => {
+    const v = views[i], done = l.start && l.end;
+    v.root.classList.toggle('off', !l.who); v.root.classList.toggle('done', !!done);
+    v.stop.disabled = !running(l); v.stop.textContent = done ? '停止しました' : '停止';
+    const p = people[l.who - 1]; v.stop.setAttribute('aria-label', (p ? label(p) + ' ' : '') + v.stop.textContent);
+    v.disp.svg.setAttribute('aria-label', '経過時間');
+    const b = bestOf(l.who), key = recKey(l), old = bestOf(l.who, key), mine = done && recs.get(key);
+    const isNew = !!mine && old != null && mine.cs < old;
+    if (b == null) v.best.textContent = 'まだ記録なし';
+    else v.best.replaceChildren(el('span', '', isNew ? 'ベスト更新！' : 'ベスト'), ' ', el('span', '', fmt(b)));
+    v.best.classList.toggle('new', isNew); v.best.disabled = run || b == null;
+  });
+  $('start').disabled = anyTime() || !lanes.some(l => l.who);
+  $('start').textContent = run ? '計測中' : anyTime() ? '計測終了' : '同時スタート';
+  $('reset').disabled = run || !anyTime();
+  $('openSettings').disabled = $('openRank').disabled = run;
+  tick(); if (run && !raf) raf = requestAnimationFrame(loop);
+  awake();
+}
+press($('start'), () => {
+  if (anyTime()) return;
+  const now = Date.now(); lanes.forEach(l => { if (l.who) { l.start = now; l.end = 0; } });
+  keep(); render(); fx('start'); startMusic(anyRunning);
+});
+$('reset').onclick = () => { if (anyRunning()) return; lanes.forEach(l => { l.start = l.end = 0; }); keep(); dropAbsent(); render(); };
+
+// 計測中は画面の自動ロックを防ぐ（対応しているiPadOSのみ）
+let lock = null, asking = false;
+async function awake() {
+  if (!navigator.wakeLock || asking) return;
+  asking = true;
+  try {
+    if (anyRunning() && document.visibilityState === 'visible') {
+      if (!lock || lock.released) lock = await navigator.wakeLock.request('screen');
+    }
+    if (!anyRunning() && lock) { const k = lock; lock = null; await k.release(); }
+  } catch {} finally { asking = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tick(); awake(); } });
+
+/* ---------- 人を選ぶ画面 ---------- */
+function openPicker(i) {
+  $('pt').textContent = (N === 2 ? ['左', '右'][i] : N === 3 ? ['左', '中央', '右'][i] : `${i + 1}つ目`) + 'に表示する人';
+  const choose = no => {
+    const other = lanes.find((l, j) => j !== i && no && l.who === no);
+    if (other) other.who = lanes[i].who; // すでに別の列にいる人なら入れ替え
+    lanes[i].who = no; keep(); renderWho(); render(); $('picker').close();
+  };
+  const list = people.some(member) ? people.filter(p => present(p) || p.no === lanes[i].who) : people;
+  $('choices').replaceChildren(...[...list, null].map(p => {
+    const no = p ? p.no : 0, b = el('button', 'choice');
+    b.append(photoBox(p, p ? '写真なし' : '―'), el('b', '', p ? label(p) : '使わない'));
+    b.setAttribute('aria-pressed', lanes[i].who === no); b.onclick = () => choose(no); return b;
+  }));
+  $('picker').showModal(); $('choices').scrollTop = 0;
+}
+
+/* ---------- 設定画面 ---------- */
+let target = null;
+function drawPeople() {
+  $('people').replaceChildren(...people.map(p => {
+    const li = el('li'), pick = el('button', 'pick'), f = el('div', 'fields'), lb = el('label', '', p.no + '番の名前'), inp = el('input'), del = el('button', 'del', '写真を消す'), rec = el('button', 'recs', '記録を見る');
+    rec.onclick = () => openRecs(p.no);
+    const paint = () => { pick.replaceChildren(photoBox(p, '写真を選ぶ')); pick.setAttribute('aria-label', p.no + '番の写真を選ぶ'); del.hidden = !p.url; };
+    inp.id = lb.htmlFor = 'n' + p.no; inp.value = p.name; inp.maxLength = 30; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.oninput = () => { p.name = inp.value; save('name-' + p.no, p.name); };
+    pick.onclick = () => { target = {p, paint}; $('file').value = ''; $('file').click(); };
+    del.onclick = async () => { if (await save('photo-' + p.no, null)) { setUrl(p, null); paint(); } };
+    paint(); f.append(lb, inp, rec, del); li.append(pick, f); return li;
+  }));
+}
+$('file').onchange = async () => {
+  const file = $('file').files[0], t = target; if (!file || !t) return;
+  let buf; try { buf = await shrink(file); } catch (e) { console.error(e); return toast('この写真は読み込めませんでした。別の写真を選んでください。'); }
+  if (await save('photo-' + t.p.no, buf)) { setUrl(t.p, buf); t.paint(); }
+};
+// ストップウォッチの数を選ぶ（計測していない時だけ）
+function drawCount() {
+  const box = $('count'), lock = anyTime();
+  box.replaceChildren(el('b', '', 'ストップウォッチの数'), ...Array.from({length: MAX - MIN + 1}, (_, k) => {
+    const n = MIN + k, b = el('button', '', n); b.setAttribute('aria-pressed', n === N); b.setAttribute('aria-label', n + 'つ');
+    b.disabled = lock; b.onclick = () => setCount(n); return b;
+  }), el('small', '', lock ? '計測中・計測後は変えられません。メイン画面で「リセット」を押してから変えてください。'
+    : '同時に計る人数です。数が多いほど、1人分の表示は小さくなります。'));
+}
+function setCount(n) {
+  if (anyTime() || n === N) return;
+  N = n; lanes = slots.slice(0, N);
+  // 増えた枠には、まだ並んでいない出席の人を順に入れる
+  lanes.forEach((l, i) => {
+    const p = people[l.who - 1], dup = lanes.slice(0, i).some(o => o.who === l.who);
+    if (l.who && p && !dup && (present(p) || !people.some(member))) return;
+    const next = people.find(q => (people.some(member) ? present(q) : true) && !lanes.some(o => o.who === q.no));
+    l.who = next ? next.no : 0;
+  });
+  try { localStorage.setItem('count', N); } catch {}
+  keep(); renderWho(); render(); drawCount();
+}
+let offline = 'wait';
+function drawStatus() {
+  const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const line = (t, w) => el('p', w ? 'warn' : '', t);
+  $('status').replaceChildren(
+    line('名前・写真・記録は、この端末の中にだけ保存されます。入力すると自動で保存されます。'),
+    offline === 'ok' ? line('オフラインの準備：完了（ネットがなくても起動できます）')
+      : offline === 'wait' ? line('オフラインの準備：準備中')
+      : line('オフラインの準備：未完了。ネットにつないで、もう一度開いてください。', true),
+    line('アプリの版：' + APP),
+    ...(home ? [] : [line('ホーム画面のアイコンから開いていません。iPadでは、ホーム画面に追加し、そのアイコンから開いて登録してください。', true)]));
+}
+let demo = 0;
+function stopDemo() { clearTimeout(demo); demo = 0; stopMusic(.3); }
+function drawSound() {
+  $('fxToggle').textContent = '効果音：' + (fxOn ? 'オン' : 'オフ'); $('bgmToggle').textContent = '計測中の曲：' + (bgmOn ? 'オン' : 'オフ');
+  $('fxToggle').setAttribute('aria-pressed', fxOn); $('bgmToggle').setAttribute('aria-pressed', bgmOn); $('sndTest').disabled = !fxOn && !bgmOn;
+}
+$('fxToggle').onclick = () => { fxOn = !fxOn; setOn('fx', fxOn); stopDemo(); drawSound(); prepareSounds(); };
+$('bgmToggle').onclick = () => { bgmOn = !bgmOn; setOn('bgm', bgmOn); stopDemo(); drawSound(); prepareSounds(); };
+$('sndTest').onclick = async () => { // ホーン → 曲 → 走り去る音
+  stopDemo(); const id = demo = setTimeout(() => {}, 0);
+  toast('聞こえないときは、iPadの音量と消音モードを確認してください。');
+  await prepareSounds(); if (demo !== id || !$('settings').open) return;
+  fx('start'); startMusic(() => $('settings').open);
+  demo = setTimeout(() => { fx('stop'); demo = setTimeout(stopMusic, 1500); }, 5000);
+};
+$('settings').addEventListener('close', stopDemo);
+$('openSettings').onclick = () => {
+  drawSound();
+  drawCount(); drawPeople(); drawStatus(); drawTools(); drawAttBtn(); $('settings').showModal();
+  navigator.storage?.persist?.().catch(() => {}); // 端末に自動削除されにくくする
+};
+$('settings').addEventListener('close', () => { renderWho(); render(); });
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+/* ---------- 記録の一覧 ---------- */
+function confirmBtn(cls, text, fn) { // 1回目で確認、2回目で実行
+  const b = el('button', cls, text); let t = 0;
+  b.onclick = () => { if (t) { clearTimeout(t); fn(); } else { b.textContent = 'もう一度押すと消えます'; t = setTimeout(() => { t = 0; b.textContent = text; }, 3000); } };
+  return b;
+}
+function openRecs(no) { drawRecs(no); if (!$('recs').open) $('recs').showModal(); }
+function drawRecs(no) {
+  const list = listOf(no), best = bestOf(no), ul = el('ul');
+  $('ct').textContent = label(people[no - 1]) + ' の記録（' + list.length + '回）';
+  const remove = async ks => { if (!await removeRecs(ks)) return; drawRecs(no); if ($('rank').open) { if (!recs.size) { stage = 2; still(board.cur); } rankIdle(); } };
+  for (const [k, r] of list) {
+    const li = el('li', r.cs === best ? 'top' : ''), d = new Date(r.at);
+    li.append(el('span', '', `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}${r.cs === best ? '　ベスト' : ''}`), el('b', '', fmt(r.cs)), confirmBtn('del', '消す', () => remove([k])));
+    ul.append(li);
+  }
+  $('recList').replaceChildren(list.length ? ul : el('p', '', 'まだ記録がありません。'));
+  if (list.length > 1) $('recList').append(confirmBtn('del all', 'この人の記録をすべて消す', () => remove(list.map(x => x[0]))));
+}
+
+// 記録をまとめて消す（全部消えるか、1件も消えないかのどちらか）。名前と写真には触れない
+async function removeRecs(ks) {
+  const gone = new Set(ks), empty = [...recs.keys()].every(k => gone.has(k));
+  try {
+    await store('readwrite', s => { ks.forEach(k => s.delete(k)); return empty ? s.delete('board') : s.count(); });
+  } catch (e) { console.error(e); toast('記録を消せませんでした。もう一度お試しください。'); return false; }
+  ks.forEach(k => recs.delete(k));
+  if (empty) board = {prev: {}, cur: {}}; // 記録がなくなったら、発表済みの順位も最初に戻す
+  render(); drawTools(); return true;
+}
+function ask(text, yes) {
+  $('askText').textContent = text; $('askYes').textContent = yes;
+  return new Promise(ok => {
+    const d = $('ask'); let v = false;
+    $('askYes').onclick = () => { v = true; d.close(); }; $('askNo').onclick = () => d.close();
+    d.addEventListener('close', () => ok(v), {once: true}); d.showModal();
+  });
+}
+const KEEP = '\n名前と写真は残ります。消した記録は元に戻せません。';
+function drawTools() { $('openAll').disabled = $('wipe').disabled = !recs.size; }
+$('wipe').onclick = async () => {
+  const ks = [...recs.keys()];
+  if (await ask(`全員の記録 ${ks.length}件をすべて消しますか？${KEEP}`, 'すべて消す') && await removeRecs(ks)) toast(`${ks.length}件の記録を消しました。`);
+};
+function drawAttBtn() { const n = people.filter(p => member(p) && absent.has(p.no)).length; $('openAtt').textContent = '今日の出欠' + (n ? `（欠席${n}人）` : ''); }
+function drawAtt() {
+  const all = people.filter(member), on = all.filter(present).length;
+  $('att-t').textContent = `今日の出欠（出席${on}人・欠席${all.length - on}人）`;
+  $('attList').replaceChildren(...all.map(p => {
+    const b = el('button', 'att'), here = !absent.has(p.no); b.setAttribute('aria-pressed', here); b.dataset.no = p.no;
+    b.append(photoBox(p, ''), el('b', '', label(p)), el('i', '', here ? '出席' : '欠席'));
+    b.onclick = async () => { const next = new Set(absent); if (!next.delete(p.no)) next.add(p.no); if (await setAbsent(next)) document.querySelector(`.att[data-no="${p.no}"]`)?.focus({preventScroll: true}); };
+    return b;
+  }));
+  if (!all.length) $('attList').append(el('p', '', '先に名前を登録してください。'));
+  $('attAll').disabled = on === all.length;
+}
+async function setAbsent(next) {
+  if (!await save('absent', [...next])) return false;
+  absent = next; dropAbsent(); render(); drawAtt(); drawAttBtn(); return true;
+}
+$('openAtt').onclick = () => { drawAtt(); $('att').showModal(); };
+$('attAll').onclick = () => setAbsent(new Set());
+const boxes = () => [...$('allList').querySelectorAll('input')];
+const picked = () => boxes().filter(b => b.checked).map(b => b.value);
+function drawSel() {
+  const n = picked().length, all = boxes().length;
+  $('selAll').textContent = n && n === all ? '選択をすべて外す' : 'すべて選ぶ'; $('selAll').disabled = !all;
+  $('delSel').textContent = n ? `選んだ${n}件を消す` : '消す記録を選んでください'; $('delSel').disabled = !n;
+}
+function drawAll() {
+  const list = [...recs].sort((a, b) => b[1].at - a[1].at || a[1].no - b[1].no);
+  $('at').textContent = `全員の記録（${list.length}件）`;
+  $('allList').replaceChildren(...list.map(([k, r]) => {
+    const row = el('label'), c = el('input'), d = new Date(r.at); c.type = 'checkbox'; c.value = k;
+    row.append(c, el('span', 'nm', label(people[r.no - 1])), el('span', '', `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`), el('b', '', fmt(r.cs)));
+    return row;
+  }));
+  if (!list.length) $('allList').append(el('p', '', '記録はありません。'));
+  drawSel();
+}
+$('allList').onchange = drawSel;
+$('selAll').onclick = () => { const on = picked().length < boxes().length; boxes().forEach(b => { b.checked = on; }); drawSel(); };
+$('delSel').onclick = async () => {
+  const ks = picked();
+  if (await ask(`選んだ ${ks.length}件の記録を消しますか？${KEEP}`, '消す') && await removeRecs(ks)) { drawAll(); toast(`${ks.length}件の記録を消しました。`); }
+};
+$('openAll').onclick = () => { drawAll(); $('all').showModal(); $('allList').scrollTop = 0; };
+
+/* ---------- 順位画面 ---------- */
+const MOVE = 1500, stepOf = n => Math.min(160, 2000 / n); // 枠が動く時間と、1人ごとのずれ（ミリ秒）
+const bests = () => Object.fromEntries(people.map(p => [p.no, bestOf(p.no)]).filter(x => x[1] != null));
+const same = (a, b) => people.every(p => a[p.no] === b[p.no]);
+let rows = new Map(), shown = [], playId = 0;
+let stage = 2; // 0: 更新前  1: タイムだけ更新済み（並びは前のまま）  2: 入れ替え済み
+function standing(snap) { // 同じタイムは同じ順位。記録のない人は下に番号順
+  const a = people.filter(present)
+    .map(p => ({no: p.no, cs: snap[p.no] ?? null})).sort((x, y) => (x.cs ?? Infinity) === (y.cs ?? Infinity) ? x.no - y.no : (x.cs ?? Infinity) - (y.cs ?? Infinity));
+  a.forEach((x, i) => { x.rank = x.cs == null ? 0 : i && a[i - 1].cs === x.cs ? a[i - 1].rank : i + 1; });
+  return a;
+}
+function setTime(row, cs) {
+  if (row.cs === cs) return; row.cs = cs;
+  if (cs == null) row.time.replaceChildren(el('div', 'none', '記録なし'));
+  else { const b = el('div', 'lcd'); row.time.replaceChildren(b); new Display(b).show(cs * 10); b.firstChild.setAttribute('aria-label', fmt(cs)); }
+}
+const setRank = (row, n) => { row.no.textContent = n || '–'; row.root.dataset.r = n; };
+function fit(n, w, h) { // 人数と画面の形から、枠がいちばん大きくなる列数を選ぶ
+  const gap = n > 20 ? 6 : 8; let best = null;
+  for (let cols = 1; cols <= 4; cols++) {
+    const per = Math.ceil(n / cols), full = (w - 16 * (cols - 1)) / cols;
+    const rh = Math.min(160, (h - gap * (per - 1)) / per, (full - 52) / 7.1); // 横幅は名前と時計が入る分を確保
+    if (!best || rh > best.rh * 1.04) best = {cols, per, rh, rw: Math.min(full, rh * 11), gap};
+  }
+  best.tall = Math.min((h - gap * (best.per - 1)) / best.per, best.rh * 1.35); // 上下に余りがあれば枠を縦に広げる
+  return best;
+}
+function place(order) {
+  shown = order; if (!order.length) return;
+  const B = $('board'), w = B.clientWidth, h = B.clientHeight, f = fit(order.length, w, h), {per, rh, rw, gap, tall} = f;
+  const x0 = (w - rw * f.cols - 16 * (f.cols - 1)) / 2, y0 = Math.max(0, (h - per * tall - gap * (per - 1)) / 2);
+  order.forEach((o, i) => {
+    const r = rows.get(o.no), s = r.root.style; s.width = rw + 'px'; s.height = tall + 'px'; s.setProperty('--h', rh + 'px');
+    r.pos = `translate(${x0 + Math.floor(i / per) * (rw + 16)}px,${y0 + (i % per) * (tall + gap)}px)`; s.transform = r.pos;
+  });
+}
+function still(snap) { // 動きなしで並べる
+  const order = standing(snap); rows = new Map();
+  $('board').replaceChildren(...order.map(o => {
+    const p = people[o.no - 1], root = el('button', 'row'), no = el('div', 'no'), tag = el('div', 'tag'), time = el('div');
+    root.append(no, photoBox(p, ''), el('div', 'nm', label(p)), tag, time); root.onclick = () => openRecs(o.no);
+    const r = {root, no, tag, time}; rows.set(o.no, r); setRank(r, o.rank); setTime(r, o.cs); return root;
+  }));
+  if (!order.length) $('board').append(el('p', '', '表示する人がいません。設定の「名前」か「今日の出欠」を確認してください。'));
+  place(order); return order;
+}
+const pending = () => !same(bests(), board.cur);
+function rankIdle() {
+  const fresh = pending(), any = recs.size > 0;
+  if (stage === 2 && fresh) stage = 0;
+  const again = stage === 2 && any;
+  $('reveal').textContent = again ? 'もう一度見る' : stage === 2 ? 'まだ記録がありません' : 'タイムを更新';
+  $('reveal').disabled = !(again || stage === 0 || fresh);
+  $('swap').disabled = stage !== 1;
+}
+// 並びは前回のまま、新しいベストだけを黄色で見せる
+function showTimes() {
+  still(board.prev);
+  for (const [no, r] of rows) { const cs = board.cur[no] ?? null; if (r.cs !== cs) { setTime(r, cs); r.root.classList.add('hot'); } }
+  stage = 1; rankIdle();
+}
+// ボタン1: タイムを更新（入れ替え後は「もう一度見る」= 更新前の並びに戻す）
+$('reveal').onclick = () => {
+  playId++; stopReveal();
+  if (pending()) {
+    board = {prev: board.moved === false ? board.prev : board.cur, cur: bests(), moved: false}; save('board', board);
+  } else if (stage === 2) { still(board.prev); stage = 0; return rankIdle(); }
+  showTimes(); fx('update');
+};
+// ボタン2: 順位を入れ替える
+async function play() {
+  const id = ++playId, wait = ms => new Promise(r => setTimeout(r, ms)), gone = () => id !== playId;
+  if (board.moved === false) { board.moved = true; save('board', board); }
+  stage = 2; $('reveal').disabled = $('swap').disabled = true;
+  const to = standing(board.cur), before = new Map(standing(board.prev).map((o, i) => [o.no, {...o, i}]));
+  // 枠が動いて入れ替わる。下の順位から動き出し、1位が最後に決まる
+  const old = new Map([...rows].map(([k, r]) => [k, r.pos])); place(to);
+  const n = to.length, D = MOVE, step = stepOf(n), t0 = Date.now();
+  if (fxOn) makeReveal(n).then(() => audio(() => { // 「ジャーン！」が1位の決まる瞬間に合うよう、遅れた分は飛ばす
+    if (gone()) return; const late = (Date.now() - t0) / 1000; if (late < swapSec(n)) reveal = playBuf('reveal' + n, {late});
+  }));
+  const moves = to.map((o, i) => {
+    const r = rows.get(o.no), a = old.get(o.no), b = r.pos, up = before.get(o.no).i > i, delay = (n - 1 - i) * step;
+    if (a === b) { setTimeout(() => gone() || setRank(r, o.rank), delay + D / 2); return wait(0); }
+    r.root.style.zIndex = up ? 100 + n - i : 1; r.root.classList.toggle('up', up);
+    const k = up ? 1.05 : .95;
+    const an = r.root.animate([{transform: a + ' scale(1)'}, {transform: a + ` scale(${k})`, offset: .15, easing: 'cubic-bezier(.65,0,.2,1)'}, {transform: b + ` scale(${k})`, offset: .85}, {transform: b + ' scale(1)'}], {duration: D, delay, fill: 'backwards'});
+    setTimeout(() => gone() || setRank(r, o.rank), delay + D * .6);
+    return an.finished.catch(() => {}).then(() => { r.root.classList.remove('up'); r.root.style.zIndex = ''; });
+  });
+  await Promise.all([...moves, wait(swapSec(n) * 1000)]); if (gone()) return;
+  // 前回からの順位の動きを表示
+  for (const o of to) {
+    const r = rows.get(o.no), was = before.get(o.no).rank, d = was - o.rank; r.root.classList.remove('hot');
+    if (!o.rank) continue;
+    r.tag.textContent = !was ? '初登場' : d > 0 ? '▲' + d : d < 0 ? '▼' + -d : '';
+    r.tag.className = 'tag on ' + (!was || d > 0 ? 'up' : 'down');
+  }
+  rankIdle();
+}
+$('swap').onclick = play;
+$('openRank').onclick = () => {
+  $('rank').showModal(); if (fxOn) makeReveal(standing(board.cur).length || 1);
+  if (board.moved === false) return showTimes(); // 入れ替え前に閉じていたら、その続きから
+  stage = 2; still(board.cur); rankIdle();
+};
+$('rank').addEventListener('close', () => { playId++; stopReveal(); });
+addEventListener('resize', () => { if ($('rank').open) place(shown); });
+
+let tt;
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.hidden = false;
+  ([...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(t);
+  clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500);
+}
+
+/* ---------- 起動 ---------- */
+renderWho(); render();
+Promise.all([loadPeople(), loadRecords()]).then(() => { renderWho(); render(); }, e => { console.error(e); toast('登録データを読み込めませんでした。'); })
+  .then(() => setTimeout(prepareSounds, 300));
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // 新しい版が届いたら、使っていない時だけ自動で切り替える
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!anyTime() && !document.querySelector('dialog[open]')) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => { if (!navigator.serviceWorker.controller) { offline = 'ng'; drawStatus(); } });
+  navigator.serviceWorker.ready.then(() => { offline = 'ok'; drawStatus(); });
+} else offline = 'ng';
+</script>
+</body>
+</html>
