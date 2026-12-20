@@ -59,6 +59,8 @@ button:disabled{cursor:default}
 #bar button{height:84px;border-radius:10px;font-weight:700;font-size:20px;padding:0 24px;background:#33465a;color:#fff;white-space:nowrap}
 #bar #start{background:var(--go);font-size:clamp(22px,3vw,34px)}
 #bar button:disabled{background:#263746;color:#93a3b0}
+@media (max-width:600px){#bar{gap:6px}#bar button{height:64px;padding:0 10px;font-size:16px}#bar #start{font-size:18px}} /* スマホの縦向き */
+@media (max-height:500px){#bar button{height:56px}} /* スマホの横向き */
 
 dialog{border:0;color:inherit;background:var(--panel);padding:0}
 dialog::backdrop{background:rgba(23,36,47,.6)}
@@ -132,7 +134,10 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 .att i{font-style:normal;font-weight:700;font-size:15px;color:var(--go)}
 .att[aria-pressed=false]{background:#e3e9ee;border-color:var(--line);color:var(--sub)}
 .att[aria-pressed=false] i{color:#8c2406}.att[aria-pressed=false] .photo{opacity:.4}
-#tools,#sounds{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+#tools,#sounds,#links{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+#links{align-items:center}
+.btn.link{display:inline-flex;align-items:center;text-decoration:none;background:#0c6b4d}
+.linknote{font-size:14px;color:var(--sub)}
 #count{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px}
 #count b{font-size:17px;margin-right:6px}
 #count button{min-width:64px;min-height:52px;border-radius:10px;background:#e3e9ee;font-size:20px;font-weight:800;border:2px solid var(--line)}
@@ -176,6 +181,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
     <div id="count" role="group" aria-labelledby="countT"><b id="countT">ストップウォッチの数</b></div>
     <div id="tools"><button class="btn" id="openAtt"></button><button class="btn" id="openAll">記録を選んで消す</button><button class="btn danger" id="wipe">記録をすべて消す</button></div>
     <div id="sounds"><button class="btn" id="fxToggle"></button><button class="btn" id="bgmToggle"></button><button class="btn" id="sndTest">音を試す</button></div>
+    <div id="links"><a class="btn link" href="./about/" target="_blank" rel="noopener">紹介ページ</a><a class="btn link" href="./manual/" target="_blank" rel="noopener">使い方マニュアル</a><span class="linknote">ネットにつながっているときに開けます。</span></div>
     <ul id="people"></ul>
   </div>
 </dialog>
@@ -215,7 +221,7 @@ dialog::backdrop{background:rgba(23,36,47,.6)}
 
 <script>
 'use strict';
-const APP = 8, COUNT = 30, MAX = 6, MIN = 2; // MAX: 並べられるストップウォッチの最大数
+const APP = 9, COUNT = 30, MAX = 6, MIN = 2; // MAX: 並べられるストップウォッチの最大数
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
